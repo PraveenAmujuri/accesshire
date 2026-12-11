@@ -549,6 +549,15 @@ class InterviewService:
                     storage_mode=cls.get_storage_mode(session)
                 )
 
+            # Evaluate candidate answer using Agent 5 (Answer Evaluation Agent)
+            turn_evaluation = await orchestrator.run_answer_evaluation(
+                question_text=active_q.get("question_text", ""),
+                candidate_answer=trimmed_answer,
+                reference_context=active_q.get("reference_context") or active_q.get("expected_answer"),
+                difficulty=active_q.get("difficulty", current_state.current_difficulty),
+                topic_name=active_q.get("topic_name", current_state.current_topic_name),
+            )
+
             # Advance state through central orchestrator
             updated_state = orchestrator.update_state_on_answer(
                 state=current_state,
@@ -556,7 +565,7 @@ class InterviewService:
                 answer_text=trimmed_answer,
                 modality=payload.modality,
                 duration_seconds=payload.duration_seconds,
-                evaluation=None # Prepared integration point for Evaluation Agent (Agent 5)
+                evaluation=turn_evaluation,
             )
 
             # Evaluate Adaptive Decision Policy Agent (Agent 3)
@@ -569,6 +578,7 @@ class InterviewService:
             active_q["status"] = "answered"
             active_q["candidate_answer"] = trimmed_answer
             active_q["answered_at"] = cls._now_iso()
+            active_q["evaluation"] = turn_evaluation.model_dump()
             active_q["action_decided"] = policy_decision.action
 
             session["status"] = updated_state.status

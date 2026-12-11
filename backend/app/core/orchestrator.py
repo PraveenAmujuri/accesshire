@@ -253,4 +253,41 @@ class CentralOrchestrator:
             retrieved=retrieved,
         )
 
+    async def run_answer_evaluation(
+        self,
+        question_text: str,
+        candidate_answer: str,
+        reference_context: Optional[str] = None,
+        rubric: Optional[str] = None,
+        difficulty: str = "medium",
+        topic_name: str = "Core Fundamentals",
+    ) -> TurnEvaluation:
+        """Runs Agent 5 (Answer Evaluation) with orchestrator resilience and returns TurnEvaluation."""
+        from app.agents.evaluation_agent import AnswerEvaluationAgent
+
+        async def agent_task(payload):
+            return await AnswerEvaluationAgent.evaluate(**payload)
+
+        async def fallback_task(payload):
+            schema = AnswerEvaluationAgent.heuristic_evaluate(**payload)
+            return {"evaluation": schema, "source": "heuristic_fallback"}
+
+        payload = {
+            "question_text": question_text,
+            "candidate_answer": candidate_answer,
+            "reference_context": reference_context,
+            "rubric": rubric,
+            "difficulty": difficulty,
+            "topic_name": topic_name,
+        }
+
+        result = await self.execute_task_with_resilience(
+            task_name="answer_evaluation",
+            agent_callable=agent_task,
+            state_payload=payload,
+            max_retries=1,
+            fallback_handler=fallback_task,
+        )
+        return result["evaluation"].to_turn_evaluation()
+
 orchestrator = CentralOrchestrator()
