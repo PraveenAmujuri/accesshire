@@ -235,6 +235,7 @@ class InterviewService:
         try:
             from app.agents.interview_planner_agent import InterviewPlannerAgent
             from app.services.resume_service import ResumeService
+            from app.core.database import get_database
             from app.core.orchestrator import orchestrator
 
             analysis_schema = None
@@ -530,6 +531,7 @@ class InterviewService:
                 )
 
             # Record answer atomically using Orchestrator InterviewStateEngine
+            from app.core.database import get_database
             from app.core.orchestrator import orchestrator
             from app.schemas.state import InterviewState, TurnRecord, TurnEvaluation
 
@@ -549,36 +551,27 @@ class InterviewService:
                     storage_mode=cls.get_storage_mode(session)
                 )
 
-            # Evaluate candidate answer using Agent 5 (Answer Evaluation Agent)
-            turn_evaluation = await orchestrator.run_answer_evaluation(
-                question_text=active_q.get("question_text", ""),
+            # Execute adaptive turn via LangGraph StateGraph (Evaluation -> State Update -> Decision Policy -> Next Question)
+            graph_result = await orchestrator.run_adaptive_turn_graph(
+                interview_state=current_state,
+                active_question=active_q,
                 candidate_answer=trimmed_answer,
-                reference_context=active_q.get("reference_context") or active_q.get("expected_answer"),
-                difficulty=active_q.get("difficulty", current_state.current_difficulty),
-                topic_name=active_q.get("topic_name", current_state.current_topic_name),
-            )
-
-            # Advance state through central orchestrator
-            updated_state = orchestrator.update_state_on_answer(
-                state=current_state,
-                question_id=payload.question_id or active_q["question_id"],
-                answer_text=trimmed_answer,
                 modality=payload.modality,
                 duration_seconds=payload.duration_seconds,
-                evaluation=turn_evaluation,
+                db=get_database(),
+                job_role=session.get("job_title"),
             )
 
-            # Evaluate Adaptive Decision Policy Agent (Agent 3)
-            policy_decision = orchestrator.evaluate_decision_policy(
-                state=updated_state,
-                plan=None
-            )
+            turn_evaluation = graph_result["evaluation"]
+            updated_state = graph_result["interview_state"]
+            policy_decision = graph_result["policy_decision"]
+            generated_next_q = graph_result.get("next_question")
 
             # Synchronize session document with state and policy decision
             active_q["status"] = "answered"
             active_q["candidate_answer"] = trimmed_answer
             active_q["answered_at"] = cls._now_iso()
-            active_q["evaluation"] = turn_evaluation.model_dump()
+            active_q["evaluation"] = turn_evaluation.model_dump() if turn_evaluation else None
             active_q["action_decided"] = policy_decision.action
 
             session["status"] = updated_state.status
@@ -609,9 +602,25 @@ class InterviewService:
                     next_question=None,
                 )
             else:
+                next_q = next((q for q in questions if q["turn_index"] == session["current_turn"]), None)
+                if next_q and generated_next_q:
+                    next_q["question_id"] = generated_next_q.get("question_id", next_q["question_id"])
+                    next_q["question_text"] = generated_next_q.get("question_text", next_q["question_text"])
+                    next_q["topic_id"] = generated_next_q.get("topic_id", next_q["topic_id"])
+                    next_q["topic_name"] = generated_next_q.get("topic_name", next_q["topic_name"])
+                    next_q["difficulty"] = generated_next_q.get("difficulty", next_q["difficulty"])
+
+                    state_turn = next((t for t in updated_state.turns if t.turn_index == session["current_turn"]), None)
+                    if state_turn:
+                        state_turn.question_id = next_q["question_id"]
+                        state_turn.question_text = next_q["question_text"]
+                        state_turn.topic_id = next_q["topic_id"]
+                        state_turn.topic_name = next_q["topic_name"]
+                        state_turn.difficulty = next_q["difficulty"]
+                    session["interview_state"] = updated_state.model_dump()
+
                 await cls._save_session(session)
 
-                next_q = next((q for q in questions if q["turn_index"] == session["current_turn"]), None)
                 next_q_resp = None
                 if next_q:
                     next_q_resp = QuestionResponse(

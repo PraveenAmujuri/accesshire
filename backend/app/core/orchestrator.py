@@ -290,4 +290,28 @@ class CentralOrchestrator:
         )
         return result["evaluation"].to_turn_evaluation()
 
+    async def run_adaptive_turn_graph(
+        self,
+        interview_state: InterviewState,
+        active_question: Dict[str, Any],
+        candidate_answer: str,
+        modality: str = "text",
+        duration_seconds: Optional[int] = None,
+        db: Any = None,
+        job_role: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Execute a full adaptive interview turn via the compiled LangGraph StateGraph."""
+        from app.graph import interview_workflow
+
+        initial_state = {
+            "interview_state": interview_state,
+            "active_question": active_question,
+            "candidate_answer": candidate_answer,
+            "modality": modality,
+            "duration_seconds": duration_seconds,
+            "db": db,
+            "job_role": job_role,
+        }
+        return await interview_workflow.ainvoke(initial_state)
+
 orchestrator = CentralOrchestrator()
