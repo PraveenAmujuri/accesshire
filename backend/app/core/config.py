@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "gemini-1.5-flash"
     LLM_API_KEY: str = ""
 
+    # RAG & Vector Search (MongoDB Atlas)
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    EMBEDDING_DIMENSIONS: int = 768
+    RAG_BATCH_SIZE: int = 50
+    VECTOR_SEARCH_INDEX_NAME: str = "interview_questions_vector_idx"
+
     # Storage & Datasets
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 10

@@ -220,4 +220,37 @@ class CentralOrchestrator:
         InterviewStateEngine.apply_policy_decision(state, decision)
         return decision
 
+    async def generate_adaptive_question(
+        self,
+        state: InterviewState,
+        decision: Any,
+        db: Any = None,
+        job_role: Optional[str] = None,
+    ) -> Any:
+        """
+        Executes RAG retrieval from MongoDB Atlas `interview_questions` (excluding
+        previously asked questions) and dispatches Agent 4 (QuestionGenerationAgent)
+        driven by the DecisionPolicyAgent action.
+        """
+        from app.agents.question_generation_agent import QuestionGenerationAgent
+        from app.services.rag_retrieval_service import RAGRetrievalService
+
+        asked_ids = [t.question_id for t in state.turns if t.question_id]
+        query_text = f"{state.job_title} {decision.target_topic_name} {decision.target_difficulty}"
+
+        retrieval_service = RAGRetrievalService(db=db)
+        retrieved = await retrieval_service.retrieve(
+            query_text=query_text,
+            limit=3,
+            difficulty=decision.target_difficulty,
+            job_role=job_role,
+            exclude_question_ids=asked_ids,
+        )
+
+        return await QuestionGenerationAgent.generate(
+            state=state,
+            decision=decision,
+            retrieved=retrieved,
+        )
+
 orchestrator = CentralOrchestrator()
