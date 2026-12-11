@@ -101,6 +101,10 @@ class TranscriptTurnItem(BaseModel):
     candidate_answer: Optional[str] = None
     answered_at: Optional[str] = None
 
+from app.schemas.feedback import InterviewFeedbackSchema
+from app.schemas.skill_gap import SkillGapLearningSchema
+
+
 class SessionReportResponse(BaseModel):
     session_id: str
     user_id: str
@@ -111,6 +115,8 @@ class SessionReportResponse(BaseModel):
     is_completed: bool
     accessibility_settings: Dict[str, Any]
     transcript: List[TranscriptTurnItem]
+    feedback: Optional[InterviewFeedbackSchema] = None
+    skill_gap_plan: Optional[SkillGapLearningSchema] = None
     created_at: str
     completed_at: Optional[str] = None
     storage_mode: str = "in_memory_fallback"

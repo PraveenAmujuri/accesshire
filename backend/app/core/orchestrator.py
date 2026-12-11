@@ -314,4 +314,64 @@ class CentralOrchestrator:
         }
         return await interview_workflow.ainvoke(initial_state)
 
+    async def run_feedback_generation(
+        self,
+        job_title: str,
+        questions: list,
+        accessibility_settings: Optional[Dict[str, Any]] = None,
+    ) -> Any:
+        """Runs Agent 6 (Feedback Agent) with orchestrator resilience and fallback."""
+        from app.agents.feedback_agent import FeedbackAgent
+
+        async def agent_task(payload):
+            return await FeedbackAgent.generate(**payload)
+
+        async def fallback_task(payload):
+            schema = FeedbackAgent.heuristic_feedback(**payload)
+            return {"feedback": schema, "source": "heuristic_fallback"}
+
+        payload = {
+            "job_title": job_title,
+            "questions": questions,
+            "accessibility_settings": accessibility_settings,
+        }
+        result = await self.execute_task_with_resilience(
+            task_name="feedback_generation",
+            agent_callable=agent_task,
+            state_payload=payload,
+            max_retries=1,
+            fallback_handler=fallback_task,
+        )
+        return result["feedback"]
+
+    async def run_skill_gap_analysis(
+        self,
+        job_title: str,
+        questions: list,
+        feedback: Optional[Dict[str, Any]] = None,
+    ) -> Any:
+        """Runs Agent 7 (Skill Gap & Learning Agent) with orchestrator resilience and fallback."""
+        from app.agents.skill_gap_learning_agent import SkillGapLearningAgent
+
+        async def agent_task(payload):
+            return await SkillGapLearningAgent.analyze(**payload)
+
+        async def fallback_task(payload):
+            schema = SkillGapLearningAgent.heuristic_analyze(**payload)
+            return {"skill_gap_plan": schema, "source": "heuristic_fallback"}
+
+        payload = {
+            "job_title": job_title,
+            "questions": questions,
+            "feedback": feedback,
+        }
+        result = await self.execute_task_with_resilience(
+            task_name="skill_gap_analysis",
+            agent_callable=agent_task,
+            state_payload=payload,
+            max_retries=1,
+            fallback_handler=fallback_task,
+        )
+        return result["skill_gap_plan"]
+
 orchestrator = CentralOrchestrator()

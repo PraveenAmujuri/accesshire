@@ -768,6 +768,41 @@ class InterviewService:
             ))
 
         is_completed = session["status"] == "completed"
+
+        from app.core.orchestrator import orchestrator
+        from app.schemas.feedback import InterviewFeedbackSchema
+        from app.schemas.skill_gap import SkillGapLearningSchema
+
+        session_dirty = False
+        existing_feedback = session.get("feedback")
+        if existing_feedback:
+            feedback_obj = InterviewFeedbackSchema(**existing_feedback)
+        else:
+            feedback_obj = await orchestrator.run_feedback_generation(
+                job_title=session["job_title"],
+                questions=questions,
+                accessibility_settings=session.get("accessibility_settings"),
+            )
+            if completed_turns > 0 or is_completed:
+                session["feedback"] = feedback_obj.model_dump()
+                session_dirty = True
+
+        existing_skill_gap = session.get("skill_gap_plan")
+        if existing_skill_gap:
+            skill_gap_obj = SkillGapLearningSchema(**existing_skill_gap)
+        else:
+            skill_gap_obj = await orchestrator.run_skill_gap_analysis(
+                job_title=session["job_title"],
+                questions=questions,
+                feedback=feedback_obj.model_dump() if feedback_obj else None,
+            )
+            if completed_turns > 0 or is_completed:
+                session["skill_gap_plan"] = skill_gap_obj.model_dump()
+                session_dirty = True
+
+        if session_dirty:
+            await cls._save_session(session)
+
         return SessionReportResponse(
             session_id=session_id,
             user_id=session["user_id"],
@@ -778,6 +813,8 @@ class InterviewService:
             is_completed=is_completed,
             accessibility_settings=session["accessibility_settings"],
             transcript=transcript,
+            feedback=feedback_obj,
+            skill_gap_plan=skill_gap_obj,
             created_at=session["created_at"],
             completed_at=session.get("completed_at"),
             storage_mode=cls.get_storage_mode(session),
