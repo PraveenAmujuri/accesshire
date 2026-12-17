@@ -43,7 +43,7 @@ export default function Navbar() {
           <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${highContrast ? 'bg-amber-400 text-black' : 'bg-indigo-600 text-white'}`}>
             <Sparkles className="w-4 h-4" />
           </div>
-          <span>AccessHire <span className={highContrast ? 'text-amber-400' : 'text-indigo-600'}>Interview</span></span>
+          <span>AccessHire <span className={highContrast ? 'text-amber-400' : 'text-indigo-600'}>AI</span></span>
         </Link>
 
         <nav className="flex items-center gap-4 text-sm font-medium">

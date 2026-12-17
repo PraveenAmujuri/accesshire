@@ -92,6 +92,9 @@ class SessionSummaryItem(BaseModel):
     total_questions: int
     created_at: str
 
+from app.schemas.state import TurnEvaluation
+
+
 class TranscriptTurnItem(BaseModel):
     turn_index: int
     topic_name: str
@@ -100,6 +103,8 @@ class TranscriptTurnItem(BaseModel):
     difficulty: str
     candidate_answer: Optional[str] = None
     answered_at: Optional[str] = None
+    evaluation: Optional[TurnEvaluation] = None
+    action_decided: Optional[str] = None
 
 from app.schemas.feedback import InterviewFeedbackSchema
 from app.schemas.skill_gap import SkillGapLearningSchema

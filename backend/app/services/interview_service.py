@@ -754,9 +754,12 @@ class InterviewService:
         transcript: List[TranscriptTurnItem] = []
         completed_turns = 0
 
+        from app.schemas.state import TurnEvaluation
+
         for q in questions:
             if q["status"] == "answered":
                 completed_turns += 1
+            ev_data = q.get("evaluation")
             transcript.append(TranscriptTurnItem(
                 turn_index=q["turn_index"],
                 topic_name=q["topic_name"],
@@ -765,6 +768,8 @@ class InterviewService:
                 difficulty=q["difficulty"],
                 candidate_answer=q.get("candidate_answer"),
                 answered_at=q.get("answered_at"),
+                evaluation=TurnEvaluation(**ev_data) if ev_data else None,
+                action_decided=q.get("action_decided"),
             ))
 
         is_completed = session["status"] == "completed"

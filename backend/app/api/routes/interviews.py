@@ -85,7 +85,7 @@ async def list_interviews(
 ):
     """Lists past and current interview sessions for the authenticated candidate."""
     user_id = current_user.get("id", "dev_candidate")
-    return await InterviewService.list_sessions(user_id=user_id)
+    return await InterviewService.list_user_sessions(user_id=user_id)
 
 @router.get("/{session_id}", response_model=SessionDetailResponse)
 async def get_interview_session(

@@ -162,6 +162,32 @@ export default function ReportPage() {
                     <p className="text-xs text-amber-600 italic">No response submitted (skipped or ended early).</p>
                   )}
                 </div>
+
+                {item.evaluation && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 font-semibold">
+                      <span className="text-indigo-700 dark:text-amber-300">
+                        Evaluation Score: {item.evaluation.overall_turn_score ?? 'N/A'}/100
+                      </span>
+                      {item.evaluation.technical_accuracy_score != null && (
+                        <span className="opacity-75">Technical: {item.evaluation.technical_accuracy_score}</span>
+                      )}
+                      {item.evaluation.relevance_score != null && (
+                        <span className="opacity-75">Relevance: {item.evaluation.relevance_score}</span>
+                      )}
+                      {item.evaluation.depth_score != null && (
+                        <span className="opacity-75">Depth: {item.evaluation.depth_score}</span>
+                      )}
+                    </div>
+                    {item.evaluation.feedback_notes?.length > 0 && (
+                      <ul className="list-disc list-inside opacity-80 space-y-0.5">
+                        {item.evaluation.feedback_notes.map((note, idx) => (
+                          <li key={idx}>{note}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
             ))
           ) : (
@@ -170,17 +196,99 @@ export default function ReportPage() {
         </div>
       </div>
 
-      {/* AI Evaluation Milestone Notice */}
-      <div className="p-6 bg-indigo-50/70 border border-indigo-200 dark:bg-zinc-900 dark:border-amber-400/30 rounded-2xl space-y-2 text-sm">
-        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
-          <span>Upcoming AI Evaluation & Roadmap Capabilities</span>
+      {/* Agent 6: Interview Feedback */}
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-indigo-600 dark:text-amber-400" />
+            <span>Interview Feedback</span>
+          </h2>
+          {report.feedback?.overall_performance_level && (
+            <span className="text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 dark:bg-amber-900/40 dark:text-amber-300">
+              {report.feedback.overall_performance_level.replace('_', ' ')}
+            </span>
+          )}
         </div>
-        <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
-          Full rubric scoring (relevance, technical depth, clarity), diagnostic skill gap identification,
-          and tailored 2–4 week learning roadmaps will be generated once the Evaluation Agent and
-          Skill Gap & Learning Agent are activated in Phases 10–13.
-        </p>
+        {report.feedback ? (
+          <div className="space-y-3 text-sm">
+            <p className="leading-relaxed opacity-90">{report.feedback.overall_feedback}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase opacity-70 mb-1">Key Strengths</h3>
+                <ul className="list-disc list-inside text-xs space-y-1 opacity-85">
+                  {(report.feedback.key_strengths || []).map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase opacity-70 mb-1">Areas for Improvement</h3>
+                <ul className="list-disc list-inside text-xs space-y-1 opacity-85">
+                  {(report.feedback.areas_for_improvement || []).map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            {report.feedback.per_topic_performance?.length > 0 && (
+              <div className="pt-2 border-t border-slate-200 dark:border-zinc-800">
+                <h3 className="text-xs font-bold uppercase opacity-70 mb-2">Topic-Wise Performance</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {report.feedback.per_topic_performance.map((t, i) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                      <div className="font-semibold">{t.topic_name}</div>
+                      <div className="opacity-75">
+                        Answered: {t.questions_answered} | Avg Score: {t.average_score ?? 'N/A'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs opacity-60">Feedback is not yet available for this session.</p>
+        )}
+      </div>
+
+      {/* Agent 7: Skill Gap & Learning Plan */}
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl p-6 shadow-sm space-y-4">
+        <h2 className="text-lg font-bold">Skill Gap Analysis &amp; Learning Plan</h2>
+        {report.skill_gap_plan ? (
+          <div className="space-y-3 text-sm">
+            <p className="leading-relaxed opacity-90">{report.skill_gap_plan.overall_assessment}</p>
+            {report.skill_gap_plan.identified_gaps?.length > 0 ? (
+              <div className="space-y-2.5">
+                {report.skill_gap_plan.identified_gaps.map((gap, i) => (
+                  <div key={i} className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 space-y-1 text-xs">
+                    <div className="flex items-center justify-between font-bold">
+                      <span>#{gap.priority_rank} {gap.skill_name} ({gap.related_topic})</span>
+                      <span className="uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                        {gap.severity}
+                      </span>
+                    </div>
+                    <p className="opacity-85">{gap.explanation}</p>
+                    <p className="font-semibold text-indigo-700 dark:text-amber-300">Goal: {gap.measurable_goal}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs opacity-75">No major skill gaps identified from evaluated responses.</p>
+            )}
+            {report.skill_gap_plan.learning_progression?.length > 0 && (
+              <div>
+                <h3 className="text-xs font-bold uppercase opacity-70 mb-1">Recommended Progression</h3>
+                <ul className="list-disc list-inside text-xs space-y-1 opacity-85">
+                  {report.skill_gap_plan.learning_progression.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs opacity-60">Skill-gap analysis is not yet available for this session.</p>
+        )}
       </div>
 
       {/* Bottom Actions */}

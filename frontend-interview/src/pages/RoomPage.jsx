@@ -1,20 +1,65 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Send, RotateCcw, Volume2, HelpCircle, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { Send, RotateCcw, Volume2, HelpCircle, CheckCircle, AlertCircle, Loader2, Mic, Pause, Play, Square } from 'lucide-react';
 import { interviewApi } from '../api/interviewApi';
+import { useAccessibility } from '../context/AccessibilityContext';
+import { createSpeechRecognizer, createSpeechSynthesizer } from '../utils/speech';
 
 export default function RoomPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { simplifiedLanguage, voiceModeEnabled, speechRate, extendedResponseTime } = useAccessibility();
 
   const [session, setSession] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(null);
   const [answerText, setAnswerText] = useState('');
-  const [simplifiedView, setSimplifiedView] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [simplifiedView, setSimplifiedView] = useState(simplifiedLanguage);
+  const [inputMode, setInputMode] = useState(voiceModeEnabled ? 'voice' : 'text');
+  const [sttStatus, setSttStatus] = useState('idle');
+  const [ttsStatus, setTtsStatus] = useState('idle');
+  const [speechNotice, setSpeechNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
+
+  const sttRef = useRef(null);
+  const ttsRef = useRef(null);
+
+  useEffect(() => {
+    sttRef.current = createSpeechRecognizer({
+      onResult: (transcript) => {
+        setInterimTranscript('');
+        setAnswerText((prev) => (prev ? `${prev.trimEnd()} ${transcript}` : transcript));
+      },
+      onInterimResult: (interim) => setInterimTranscript(interim),
+      onError: (err) => {
+        setInterimTranscript('');
+        setSpeechNotice(`Speech recognition error: ${err}`);
+      },
+      onStatusChange: (status) => {
+        if (status === 'idle' || status === 'paused' || status === 'error') {
+          setInterimTranscript('');
+        }
+        setSttStatus(status);
+      },
+    });
+    ttsRef.current = createSpeechSynthesizer({
+      onError: (err) => setSpeechNotice(`Speech synthesis error: ${err}`),
+      onStatusChange: (status) => setTtsStatus(status),
+    });
+    return () => {
+      sttRef.current?.stop();
+      ttsRef.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    // Stop active speech when changing questions
+    ttsRef.current?.stop();
+    sttRef.current?.stop();
+  }, [currentQuestion?.question_id]);
 
   // Fetch current question and session details
   const loadActiveQuestion = async () => {
@@ -211,6 +256,56 @@ export default function RoomPage() {
             </>
           )}
           <button
+            type="button"
+            onClick={() => {
+              const textToRead =
+                simplifiedView && currentQuestion?.simplified_question_text
+                  ? currentQuestion.simplified_question_text
+                  : currentQuestion?.question_text;
+              ttsRef.current?.speak(textToRead, speechRate);
+            }}
+            className="text-xs font-semibold text-indigo-600 dark:text-amber-300 hover:underline flex items-center gap-1"
+            aria-label="Read question aloud"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Read Aloud</span>
+          </button>
+          {ttsStatus === 'speaking' && (
+            <button
+              type="button"
+              onClick={() => ttsRef.current?.pause()}
+              className="text-xs font-semibold text-slate-600 dark:text-amber-200 hover:underline flex items-center gap-1"
+              aria-label="Pause question audio"
+            >
+              <Pause className="w-3.5 h-3.5" />
+              <span>Pause</span>
+            </button>
+          )}
+          {ttsStatus === 'paused' && (
+            <button
+              type="button"
+              onClick={() => ttsRef.current?.resume()}
+              className="text-xs font-semibold text-slate-600 dark:text-amber-200 hover:underline flex items-center gap-1"
+              aria-label="Resume question audio"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Resume</span>
+            </button>
+          )}
+          {(ttsStatus === 'speaking' || ttsStatus === 'paused') && (
+            <button
+              type="button"
+              onClick={() => ttsRef.current?.stop()}
+              className="text-xs font-semibold text-slate-600 dark:text-amber-200 hover:underline flex items-center gap-1"
+              aria-label="Stop question audio"
+            >
+              <Square className="w-3.5 h-3.5" />
+              <span>Stop</span>
+            </button>
+          )}
+          <span className="text-slate-300 dark:text-zinc-700">|</span>
+          <button
+            type="button"
             onClick={() => {
               setAnswerText('');
               setErrorMessage('');
@@ -223,15 +318,80 @@ export default function RoomPage() {
         </div>
       </div>
 
-      {/* Answer Area (Text Modality) */}
+      {/* Answer Area (Text & Voice Modality) */}
       <form onSubmit={handleSubmitAnswer} className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="block text-sm font-semibold" htmlFor="answerInput">
-            Your Technical Response (Text Input)
+            Your Technical Response ({inputMode === 'voice' ? 'Voice + Editable Text' : 'Text Input'})
           </label>
-          <span className="text-xs opacity-60">
-            {answerText.trim() ? `${answerText.trim().split(/\s+/).length} words` : '0 words'}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInputMode(inputMode === 'voice' ? 'text' : 'voice')}
+              className="text-xs px-2.5 py-1 rounded-lg border border-slate-300 dark:border-amber-400/50 font-medium"
+            >
+              Switch to {inputMode === 'voice' ? 'Text Only' : 'Voice Input'}
+            </button>
+            <span className="text-xs opacity-60">
+              {answerText.trim() ? `${answerText.trim().split(/\s+/).length} words` : '0 words'}
+            </span>
+          </div>
+        </div>
+
+        {inputMode === 'voice' && (
+          <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-amber-400/30">
+            {sttStatus !== 'recording' && sttStatus !== 'paused' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSpeechNotice('');
+                  sttRef.current?.start();
+                }}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white flex items-center gap-1.5"
+              >
+                <Mic className="w-3.5 h-3.5" />
+                <span>Start Recording</span>
+              </button>
+            )}
+            {sttStatus === 'recording' && (
+              <button
+                type="button"
+                onClick={() => sttRef.current?.pause()}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-600 text-white flex items-center gap-1.5"
+              >
+                <Pause className="w-3.5 h-3.5" />
+                <span>Pause</span>
+              </button>
+            )}
+            {sttStatus === 'paused' && (
+              <button
+                type="button"
+                onClick={() => sttRef.current?.resume()}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Resume</span>
+              </button>
+            )}
+            {(sttStatus === 'recording' || sttStatus === 'paused') && (
+              <button
+                type="button"
+                onClick={() => sttRef.current?.stop()}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-700 text-white flex items-center gap-1.5"
+              >
+                <Square className="w-3.5 h-3.5" />
+                <span>Stop</span>
+              </button>
+            )}
+            <span className="text-xs font-medium ml-1" aria-live="polite">
+              Mic status: {sttStatus === 'unsupported' ? 'Not supported in this browser (use text input)' : sttStatus}
+            </span>
+            {speechNotice && <span className="text-xs text-rose-600 dark:text-rose-400">{speechNotice}</span>}
+          </div>
+        )}
+
+        <div className="text-xs opacity-70" aria-live="polite">
+          {extendedResponseTime ? 'Untimed / Extended response time enabled — take your time.' : 'Standard pacing.'}
         </div>
 
         <textarea
@@ -239,11 +399,25 @@ export default function RoomPage() {
           rows={7}
           required
           disabled={submitting}
-          value={answerText}
-          onChange={(e) => setAnswerText(e.target.value)}
+          value={
+            interimTranscript
+              ? answerText
+                ? `${answerText.trimEnd()} ${interimTranscript}`
+                : interimTranscript
+              : answerText
+          }
+          onChange={(e) => {
+            setInterimTranscript('');
+            setAnswerText(e.target.value);
+          }}
           placeholder="Explain your technical reasoning clearly, mentioning specific concepts and design trade-offs..."
           className="w-full p-4 border rounded-xl dark:bg-black dark:border-amber-400/50 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-sans leading-relaxed"
         />
+        {interimTranscript && (
+          <div className="text-xs text-indigo-600 dark:text-amber-300 italic" aria-live="polite">
+            Recognizing live: “{interimTranscript}”
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 gap-3">
           <span className="text-xs opacity-60">
