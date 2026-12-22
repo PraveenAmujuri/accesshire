@@ -870,6 +870,28 @@ class InterviewService:
         if session_dirty:
             await cls._save_session(session)
 
+        # Phase 19: Compute & persist historical comparison inside the session document
+        historical_comparison = session.get("historical_comparison")
+        if historical_comparison is None and session.get("status") == "completed":
+            from app.services.historical_comparison_service import HistoricalComparisonService
+            from app.core.database import get_database
+            db = get_database()
+            user_sessions: List[Dict[str, Any]] = []
+            if db is not None:
+                try:
+                    cursor = db.interview_sessions.find({"user_id": user_id})
+                    docs = await cursor.to_list(length=100)
+                    for d in docs:
+                        d.pop("_id", None)
+                    user_sessions = docs
+                except Exception:
+                    user_sessions = []
+            if not user_sessions:
+                user_sessions = [s for s in _in_memory_sessions.values() if s.get("user_id") == user_id]
+            historical_comparison = HistoricalComparisonService.compare_session(session, user_sessions)
+            session["historical_comparison"] = historical_comparison
+            await cls._save_session(session)
+
         return SessionReportResponse(
             session_id=session_id,
             user_id=session["user_id"],

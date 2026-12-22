@@ -126,6 +126,7 @@ class SessionReportResponse(BaseModel):
     transcript: List[TranscriptTurnItem]
     feedback: Optional[InterviewFeedbackSchema] = None
     skill_gap_plan: Optional[SkillGapLearningSchema] = None
+    historical_comparison: Optional[Dict[str, Any]] = None
     created_at: str
     completed_at: Optional[str] = None
     storage_mode: str = "in_memory_fallback"

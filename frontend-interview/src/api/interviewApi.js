@@ -112,6 +112,9 @@ export const interviewApi = {
       method: 'DELETE',
     }),
 
+  getJobProfileProgress: (profileId) =>
+    request(`/job-profiles/${profileId}/progress`),
+
   parseJobDescription: (payload) =>
     request('/jobs/parse', {
       method: 'POST',

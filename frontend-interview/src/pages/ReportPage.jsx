@@ -196,6 +196,61 @@ export default function ReportPage() {
         </div>
       </div>
 
+      {/* Phase 19: Historical Comparison */}
+      {report.historical_comparison && (
+        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/30 rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-zinc-800">
+            <h2 className="text-xl font-bold">Historical Comparison (Same Job Profile)</h2>
+            {!report.historical_comparison.insufficient_evidence && (
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 dark:bg-amber-400/20 dark:text-amber-300">
+                Score Delta: {report.historical_comparison.score_delta >= 0 ? `+${report.historical_comparison.score_delta}` : report.historical_comparison.score_delta}
+              </span>
+            )}
+          </div>
+
+          {report.historical_comparison.insufficient_evidence ? (
+            <p className="text-sm opacity-75">{report.historical_comparison.reason}</p>
+          ) : (
+            <div className="space-y-3 text-sm">
+              <div className="flex flex-wrap gap-4 text-xs opacity-80">
+                <span>Previous Score: <strong>{report.historical_comparison.previous_score}</strong> ({report.historical_comparison.previous_difficulty})</span>
+                <span>Latest Score: <strong>{report.historical_comparison.latest_score}</strong> ({report.historical_comparison.latest_difficulty})</span>
+                <span>Comparable Sessions: <strong>{report.historical_comparison.comparable_session_count}</strong></span>
+              </div>
+              {report.historical_comparison.fairness_note && (
+                <p className="text-xs italic opacity-75">{report.historical_comparison.fairness_note}</p>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+                {report.historical_comparison.improved_topics?.length > 0 && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                    <div className="font-bold mb-1">Improved Topics</div>
+                    <div>{report.historical_comparison.improved_topics.join(', ')}</div>
+                  </div>
+                )}
+                {report.historical_comparison.declined_topics?.length > 0 && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+                    <div className="font-bold mb-1">Declined Topics</div>
+                    <div>{report.historical_comparison.declined_topics.join(', ')}</div>
+                  </div>
+                )}
+                {report.historical_comparison.new_strengths?.length > 0 && (
+                  <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+                    <div className="font-bold mb-1">New Strengths</div>
+                    <div>{report.historical_comparison.new_strengths.join(', ')}</div>
+                  </div>
+                )}
+                {report.historical_comparison.persistent_skill_gaps?.length > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                    <div className="font-bold mb-1">Persistent Skill Gaps</div>
+                    <div>{report.historical_comparison.persistent_skill_gaps.join(', ')}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Agent 6: Interview Feedback */}
       <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between">

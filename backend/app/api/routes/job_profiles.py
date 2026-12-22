@@ -80,3 +80,15 @@ async def delete_job_profile(
         profile_id=profile_id,
         user_id=current_user["id"],
     )
+
+
+@router.get("/{profile_id}/progress")
+async def get_job_profile_progress(
+    profile_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    from app.services.historical_comparison_service import HistoricalComparisonService
+    return await HistoricalComparisonService.get_job_profile_progress(
+        user_id=current_user["id"],
+        profile_id=profile_id,
+    )

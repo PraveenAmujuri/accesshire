@@ -18,6 +18,7 @@ export default function JobProfileDetailPage() {
   const { highContrast } = useAccessibility();
 
   const [profile, setProfile] = useState(null);
+  const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -34,8 +35,12 @@ export default function JobProfileDetailPage() {
     const load = async () => {
       setLoading(true);
       try {
-        const data = await interviewApi.getJobProfile(profileId);
+        const [data, prog] = await Promise.all([
+          interviewApi.getJobProfile(profileId),
+          interviewApi.getJobProfileProgress(profileId).catch(() => null),
+        ]);
         setProfile(data);
+        setProgress(prog);
         setJobTitle(data.job_title);
         setJobDomain(data.job_domain);
         setJobDescription(data.job_description);
@@ -241,6 +246,49 @@ export default function JobProfileDetailPage() {
             </button>
           </div>
         </form>
+      )}
+
+      {progress && (
+        <div
+          className={`p-6 rounded-2xl border space-y-4 ${
+            highContrast ? 'bg-zinc-950 border-amber-400' : 'bg-white border-slate-200 shadow-sm'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Job-Specific Progress</h2>
+            <span className="text-xs opacity-75">
+              {progress.completed_sessions} completed / {progress.total_sessions} total sessions
+            </span>
+          </div>
+
+          {progress.latest_comparison?.insufficient_evidence ? (
+            <p className="text-sm opacity-75">{progress.latest_comparison.reason}</p>
+          ) : (
+            <div className="space-y-2 text-sm">
+              <div className="flex flex-wrap gap-4 text-xs">
+                <span>Latest Score: <strong>{progress.latest_comparison.latest_score}</strong></span>
+                <span>Previous Score: <strong>{progress.latest_comparison.previous_score}</strong></span>
+                <span>Delta: <strong>{progress.latest_comparison.score_delta >= 0 ? `+${progress.latest_comparison.score_delta}` : progress.latest_comparison.score_delta}</strong></span>
+              </div>
+              {progress.latest_comparison.fairness_note && (
+                <p className="text-xs italic opacity-75">{progress.latest_comparison.fairness_note}</p>
+              )}
+            </div>
+          )}
+
+          {progress.timeline?.length > 0 && (
+            <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-amber-400/20">
+              <div className="text-xs font-semibold uppercase opacity-70">Score Timeline</div>
+              <div className="flex flex-wrap gap-2">
+                {progress.timeline.map((item, idx) => (
+                  <div key={item.session_id || idx} className="px-3 py-1.5 rounded-lg border text-xs">
+                    Session {idx + 1}: <strong>{item.average_score}</strong> ({item.difficulty})
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
