@@ -10,6 +10,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.users import router as users_router
 from app.api.routes.resumes import router as resumes_router
 from app.api.routes.jobs import router as jobs_router
+from app.api.routes.job_profiles import router as job_profiles_router
 from app.api.routes.interviews import router as interviews_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.analysis import router as analysis_router
@@ -44,6 +45,7 @@ app.include_router(auth_router, prefix=api_prefix)
 app.include_router(users_router, prefix=api_prefix)
 app.include_router(resumes_router, prefix=api_prefix)
 app.include_router(jobs_router, prefix=api_prefix)
+app.include_router(job_profiles_router, prefix=api_prefix)
 app.include_router(interviews_router, prefix=api_prefix)
 app.include_router(reports_router, prefix=api_prefix)
 app.include_router(analysis_router, prefix=api_prefix)

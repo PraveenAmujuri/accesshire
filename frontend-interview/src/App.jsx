@@ -9,6 +9,8 @@ import SetupPage from './pages/SetupPage';
 import RoomPage from './pages/RoomPage';
 import ReportPage from './pages/ReportPage';
 import AccessibilitySettingsPage from './pages/AccessibilitySettingsPage';
+import JobProfilesPage from './pages/JobProfilesPage';
+import JobProfileDetailPage from './pages/JobProfileDetailPage';
 
 export default function App() {
   return (
@@ -26,6 +28,8 @@ export default function App() {
               <Route path="/interview/:id" element={<RoomPage />} />
               <Route path="/report/:id" element={<ReportPage />} />
               <Route path="/settings" element={<AccessibilitySettingsPage />} />
+              <Route path="/jobs" element={<JobProfilesPage />} />
+              <Route path="/jobs/:profileId" element={<JobProfileDetailPage />} />
             </Routes>
           </main>
         </div>

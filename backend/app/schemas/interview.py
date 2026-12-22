@@ -14,6 +14,7 @@ class InterviewPlanCreate(BaseModel):
     target_question_count: int = 3
 
 class InterviewSessionCreate(BaseModel):
+    job_profile_id: Optional[str] = None
     job_title: str
     job_description: str
     resume_id: Optional[str] = None

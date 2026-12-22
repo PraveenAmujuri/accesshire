@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field
 class InterviewSessionModel(BaseModel):
     id: Optional[str] = Field(default=None, alias="_id")
     user_id: str
+    job_profile_id: Optional[str] = None
+    archived_role_title: Optional[str] = None
     job_title: str
     job_description: str
     resume_id: Optional[str] = None

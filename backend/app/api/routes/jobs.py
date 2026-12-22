@@ -1,20 +1,41 @@
-﻿from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+﻿from typing import List, Optional
+from fastapi import APIRouter, Depends, Query
 from app.api.dependencies import get_current_user
+from app.schemas.job_profile import (
+    JobParseRequest,
+    JobParseResponse,
+    RecommendedRoleResponse,
+)
+from app.services.job_profile_service import JobProfileService
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
-class JobDescriptionInput(BaseModel):
-    title: str
-    description: str
 
-@router.post("/parse")
+@router.post("/parse", response_model=JobParseResponse)
 async def parse_job_description(
-    payload: JobDescriptionInput,
-    current_user: dict = Depends(get_current_user)
+    payload: JobParseRequest,
+    current_user: dict = Depends(get_current_user),
 ):
-    return {
-        "status": "received",
-        "title": payload.title,
-        "message": "Job description received. Will be parsed by JobAgent in Phase 6."
-    }
+    """Extracts structured role, domain, skills, and experience level using Agent 1."""
+    return JobProfileService.parse_job_description(
+        title=payload.title or "",
+        description=payload.description,
+    )
+
+
+@router.get("/recommendations", response_model=List[RecommendedRoleResponse])
+async def get_recommended_practice_roles(
+    skills: Optional[str] = Query(default=None, description="Comma-separated candidate skills"),
+    interests: Optional[str] = Query(default=None, description="Comma-separated candidate interests"),
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    Returns curated practice-role recommendations ranked by skill/interest overlap.
+    Never uses or exposes disability categories.
+    """
+    skill_list = [s.strip() for s in skills.split(",")] if skills else []
+    interest_list = [i.strip() for i in interests.split(",")] if interests else []
+    return JobProfileService.get_recommendations(
+        candidate_skills=skill_list,
+        interests=interest_list,
+    )

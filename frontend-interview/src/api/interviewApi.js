@@ -82,6 +82,50 @@ export const interviewApi = {
       body: JSON.stringify(preferences),
     }),
 
+  // Job Profiles & Recommendations
+  listJobProfiles: (includeArchived = false) =>
+    request(`/job-profiles?include_archived=${includeArchived ? 'true' : 'false'}`),
+
+  getJobProfile: (profileId) =>
+    request(`/job-profiles/${profileId}`),
+
+  createJobProfile: (payload) =>
+    request('/job-profiles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateJobProfile: (profileId, payload) =>
+    request(`/job-profiles/${profileId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  archiveJobProfile: (profileId, isArchived) =>
+    request(`/job-profiles/${profileId}/archive`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_archived: isArchived }),
+    }),
+
+  deleteJobProfile: (profileId) =>
+    request(`/job-profiles/${profileId}`, {
+      method: 'DELETE',
+    }),
+
+  parseJobDescription: (payload) =>
+    request('/jobs/parse', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getJobRecommendations: (skills = [], interests = []) => {
+    const params = new URLSearchParams();
+    if (skills.length > 0) params.set('skills', skills.join(','));
+    if (interests.length > 0) params.set('interests', interests.join(','));
+    const qs = params.toString();
+    return request(`/jobs/recommendations${qs ? `?${qs}` : ''}`);
+  },
+
   // Start a new interview session
   startSession: (payload) =>
     request('/interviews/start', {

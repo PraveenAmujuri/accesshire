@@ -5,15 +5,23 @@ import { interviewApi } from '../api/interviewApi';
 
 export default function DashboardPage() {
   const [sessions, setSessions] = useState([]);
+  const [jobProfiles, setJobProfiles] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
-    const fetchSessions = async () => {
+    const fetchDashboardData = async () => {
       setLoading(true);
       try {
-        const data = await interviewApi.listSessions();
-        setSessions(Array.isArray(data) ? data : []);
+        const [sessData, profData, recData] = await Promise.all([
+          interviewApi.listSessions(),
+          interviewApi.listJobProfiles(false).catch(() => []),
+          interviewApi.getJobRecommendations().catch(() => []),
+        ]);
+        setSessions(Array.isArray(sessData) ? sessData : []);
+        setJobProfiles(Array.isArray(profData) ? profData : []);
+        setRecommendations(Array.isArray(recData) ? recData.slice(0, 3) : []);
       } catch (err) {
         setErrorMessage(err.message || 'Failed to load past sessions.');
       } finally {
@@ -21,7 +29,7 @@ export default function DashboardPage() {
       }
     };
 
-    fetchSessions();
+    fetchDashboardData();
   }, []);
 
   const completedCount = sessions.filter(s => s.status === 'completed').length;
@@ -69,6 +77,61 @@ export default function DashboardPage() {
           <div className="text-xs uppercase font-bold opacity-60">Session Storage Mode</div>
           <div className="text-base font-bold mt-2 text-emerald-600 dark:text-emerald-400">
             MongoDB / Local Store Active
+          </div>
+        </div>
+      </div>
+
+      {/* Saved Job Profiles & Recommended Practice Roles */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/30 rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-zinc-800">
+            <h2 className="text-lg font-bold">Saved Job Profiles</h2>
+            <Link to="/jobs" className="text-xs font-semibold text-indigo-600 dark:text-amber-400 hover:underline">
+              Manage Profiles
+            </Link>
+          </div>
+          {jobProfiles.length === 0 ? (
+            <p className="text-xs opacity-70">No saved job profiles yet. Create one in Job Profiles.</p>
+          ) : (
+            <div className="space-y-2">
+              {jobProfiles.slice(0, 4).map((p) => (
+                <Link
+                  key={p.profile_id}
+                  to={`/jobs/${p.profile_id}`}
+                  className="block p-3 rounded-xl border border-slate-100 dark:border-zinc-800 hover:border-indigo-300 transition-colors"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-sm">{p.job_title}</span>
+                    <span className="text-xs opacity-70 capitalize">{p.experience_level}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/30 rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-zinc-800">
+            <h2 className="text-lg font-bold">Recommended Roles to Practice</h2>
+            <Link to="/jobs" className="text-xs font-semibold text-indigo-600 dark:text-amber-400 hover:underline">
+              View All
+            </Link>
+          </div>
+          <div className="space-y-2">
+            {recommendations.map((r) => (
+              <div key={r.role_id} className="p-3 rounded-xl border border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-sm">{r.job_title}</div>
+                  <div className="text-xs opacity-70">{r.job_domain} · Practice Role</div>
+                </div>
+                <Link
+                  to="/jobs"
+                  className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-600 dark:border-amber-400 dark:text-amber-300"
+                >
+                  Explore
+                </Link>
+              </div>
+            ))}
           </div>
         </div>
       </div>

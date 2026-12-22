@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload,
   Briefcase,
@@ -16,17 +16,48 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { interviewApi } from '../api/interviewApi';
+import { useAccessibility } from '../context/AccessibilityContext';
 
 export default function SetupPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const fileInputRef = useRef(null);
+  const a11y = useAccessibility();
+
+  // Saved job profiles state
+  const [savedProfiles, setSavedProfiles] = useState([]);
+  const [selectedProfileId, setSelectedProfileId] = useState(searchParams.get('profileId') || '');
 
   // Job & session state
   const [jobTitle, setJobTitle] = useState('Python Backend Developer');
   const [jobDescription, setJobDescription] = useState('Developing scalable REST APIs using FastAPI, async/await, and database integration.');
+
+  useEffect(() => {
+    interviewApi.listJobProfiles(false).then((list) => {
+      const items = Array.isArray(list) ? list : [];
+      setSavedProfiles(items);
+      const initialId = searchParams.get('profileId');
+      if (initialId) {
+        const match = items.find((p) => p.profile_id === initialId);
+        if (match) {
+          setJobTitle(match.job_title);
+          if (match.job_description) setJobDescription(match.job_description);
+        }
+      }
+    }).catch(() => {});
+  }, [searchParams]);
+
+  const handleSelectProfile = (profileId) => {
+    setSelectedProfileId(profileId);
+    const match = savedProfiles.find((p) => p.profile_id === profileId);
+    if (match) {
+      setJobTitle(match.job_title);
+      if (match.job_description) setJobDescription(match.job_description);
+    }
+  };
   const [targetQuestionCount, setTargetQuestionCount] = useState(3);
-  const [simplifiedLanguage, setSimplifiedLanguage] = useState(false);
-  const [extendedTime, setExtendedTime] = useState(true);
+  const [simplifiedLanguage, setSimplifiedLanguage] = useState(Boolean(a11y.simplifiedLanguage));
+  const [extendedTime, setExtendedTime] = useState(a11y.extendedResponseTime !== false);
 
   // Resume upload state
   const [resumeFile, setResumeFile] = useState(null);
@@ -158,6 +189,7 @@ export default function SetupPage() {
 
     try {
       const session = await interviewApi.startSession({
+        job_profile_id: selectedProfileId || null,
         job_title: jobTitle.trim(),
         job_description: jobDescription.trim(),
         resume_id: uploadedResume?.resume_id || null,
@@ -205,6 +237,39 @@ export default function SetupPage() {
             <Briefcase className="w-5 h-5 text-indigo-600 dark:text-amber-400" />
             <span>1. Target Job Role & Description</span>
           </div>
+          {savedProfiles.length > 0 && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold uppercase mb-1" htmlFor="savedProfile">
+                Select Saved Job Profile (Optional)
+              </label>
+              <select
+                id="savedProfile"
+                value={selectedProfileId}
+                onChange={(e) => handleSelectProfile(e.target.value)}
+                className="w-full px-3 py-2 border rounded-lg dark:bg-black dark:border-amber-400/40 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              >
+                <option value="">-- Enter Job Details Manually --</option>
+                {savedProfiles.map((p) => (
+                  <option key={p.profile_id} value={p.profile_id}>
+                    {p.job_title} ({p.experience_level} · {p.preferred_difficulty})
+                  </option>
+                ))}
+              </select>
+              {selectedProfileId && (() => {
+                const active = savedProfiles.find((p) => p.profile_id === selectedProfileId);
+                return active ? (
+                  <div className="flex flex-wrap gap-2 text-xs pt-1">
+                    <span className="px-2.5 py-0.5 rounded-full border capitalize">
+                      Experience: {active.experience_level}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full border capitalize">
+                      Preferred Difficulty: {active.preferred_difficulty}
+                    </span>
+                  </div>
+                ) : null;
+              })()}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold uppercase mb-1" htmlFor="jobTitle">Job Title / Target Role</label>
             <input
