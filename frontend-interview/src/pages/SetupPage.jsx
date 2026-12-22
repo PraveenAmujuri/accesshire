@@ -188,8 +188,11 @@ export default function SetupPage() {
     setErrorMessage('');
 
     try {
+      const activeProfile = savedProfiles.find((p) => p.profile_id === selectedProfileId);
       const session = await interviewApi.startSession({
         job_profile_id: selectedProfileId || null,
+        experience_level: activeProfile?.experience_level || null,
+        preferred_difficulty: activeProfile?.preferred_difficulty || null,
         job_title: jobTitle.trim(),
         job_description: jobDescription.trim(),
         resume_id: uploadedResume?.resume_id || null,

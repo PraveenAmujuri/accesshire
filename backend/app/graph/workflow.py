@@ -62,6 +62,7 @@ async def decision_policy_node(state: InterviewWorkflowState) -> Dict[str, Any]:
     decision = orchestrator.evaluate_decision_policy(
         state=state["interview_state"],
         plan=None,
+        accommodations=state.get("accommodations"),
     )
     return {"policy_decision": decision}
 
@@ -95,6 +96,8 @@ async def generate_next_question_node(state: InterviewWorkflowState) -> Dict[str
             decision=decision,
             db=state.get("db"),
             job_role=state.get("job_role"),
+            accommodations=state.get("accommodations"),
+            job_profile_snapshot=state.get("job_profile_snapshot"),
         )
         next_q = {
             "question_id": generated.question_id,

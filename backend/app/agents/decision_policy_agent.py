@@ -70,6 +70,7 @@ class DecisionPolicyAgent:
         cls,
         state: InterviewState,
         plan: Optional[InterviewPlanSchema] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
     ) -> PolicyDecision:
         """
         Evaluates the current state, latest answer & evaluation, and selects a deterministic,
@@ -79,6 +80,9 @@ class DecisionPolicyAgent:
         current_diff = state.current_difficulty
         current_topic_id = state.current_topic_id
         current_topic_name = state.current_topic_name
+        acc = accommodations or {}
+        step_by_step = bool(acc.get("step_by_step_questions", False))
+        predictable = bool(acc.get("predictable_structure", False))
 
         # 1. Termination Rule: Quota exhausted or interview already marked completed
         if remaining_quota <= 0 or state.is_completed or state.status == "completed":

@@ -8,7 +8,7 @@ import { createSpeechRecognizer, createSpeechSynthesizer } from '../utils/speech
 export default function RoomPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { simplifiedLanguage, voiceModeEnabled, speechRate, extendedResponseTime } = useAccessibility();
+  const { simplifiedLanguage, voiceModeEnabled, speechRate, extendedResponseTime, untimedInterview } = useAccessibility();
 
   const [session, setSession] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(null);
@@ -77,6 +77,16 @@ export default function RoomPage() {
       // Default to simplified view if candidate selected simplified language in setup
       if (sessionData?.accessibility_settings?.simplified_language) {
         setSimplifiedView(true);
+      }
+      const sAcc = sessionData?.accessibility_settings || {};
+      const sAllowVoice = sAcc.voice_input !== undefined ? Boolean(sAcc.voice_input) : Boolean(sAcc.voice_mode_enabled);
+      const sAllowText = sAcc.text_input !== false;
+      if (!sAllowText && sAllowVoice) {
+        setInputMode('voice');
+      } else if (!sAllowVoice) {
+        setInputMode('text');
+      } else if (sAcc.voice_input || sAcc.voice_mode_enabled) {
+        setInputMode('voice');
       }
     } catch (err) {
       // If session is already completed, redirect to report
@@ -186,12 +196,21 @@ export default function RoomPage() {
   const totalTurns = currentQuestion?.total_turns || 3;
   const isLastQuestion = currentQuestion?.is_last_question || false;
 
+  const eff = session?.accessibility_settings || {};
+  const isUntimed = eff.untimed_interview !== undefined ? Boolean(eff.untimed_interview) : Boolean(untimedInterview);
+  const isExtended = eff.extended_response_time !== undefined ? Boolean(eff.extended_response_time) : Boolean(extendedResponseTime);
+  const showWrittenQuestion = eff.written_question_display !== false;
+  const allowVoice = eff.voice_input !== undefined ? Boolean(eff.voice_input) : Boolean(voiceModeEnabled);
+  const allowText = eff.text_input !== false;
+  const allowRepeat = eff.repeat_question !== false;
+  const reducedDistractions = Boolean(eff.reduced_visual_distractions);
+
   const displayQuestion = simplifiedView && currentQuestion?.simplified_question_text
     ? currentQuestion.simplified_question_text
     : currentQuestion?.question_text;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className={`max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 ${reducedDistractions ? 'motion-reduce' : ''}`}>
       {/* Top status bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-4 border-slate-200 dark:border-amber-400/30 gap-2">
         <div>
@@ -204,11 +223,9 @@ export default function RoomPage() {
           <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 capitalize">
             Difficulty: {currentQuestion?.difficulty || 'Medium'}
           </span>
-          {session?.accessibility_settings?.extended_time && (
-            <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-              Untimed Mode
-            </span>
-          )}
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+            {isUntimed ? 'Untimed Mode' : isExtended ? 'Extended Time' : 'Standard Pacing'}
+          </span>
         </div>
       </div>
 
@@ -230,9 +247,15 @@ export default function RoomPage() {
       {/* Question Card */}
       <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex items-start justify-between gap-4">
-          <h1 className="text-xl font-bold leading-relaxed">
-            {displayQuestion}
-          </h1>
+          {showWrittenQuestion ? (
+            <h1 className="text-xl font-bold leading-relaxed">
+              {displayQuestion}
+            </h1>
+          ) : (
+            <p className="text-sm italic opacity-75">
+              Written question display is turned off per your accessibility preferences. Use audio playback to hear the question.
+            </p>
+          )}
           <button
             title="Spoken audio read-aloud will be enabled in Phase 14"
             onClick={() => alert("Spoken question read-aloud via Web Speech API will be activated in Phase 14.")}
@@ -325,13 +348,15 @@ export default function RoomPage() {
             Your Technical Response ({inputMode === 'voice' ? 'Voice + Editable Text' : 'Text Input'})
           </label>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setInputMode(inputMode === 'voice' ? 'text' : 'voice')}
-              className="text-xs px-2.5 py-1 rounded-lg border border-slate-300 dark:border-amber-400/50 font-medium"
-            >
-              Switch to {inputMode === 'voice' ? 'Text Only' : 'Voice Input'}
-            </button>
+            {allowVoice && allowText && (
+              <button
+                type="button"
+                onClick={() => setInputMode(inputMode === 'voice' ? 'text' : 'voice')}
+                className="text-xs px-2.5 py-1 rounded-lg border border-slate-300 dark:border-amber-400/50 font-medium"
+              >
+                Switch to {inputMode === 'voice' ? 'Text Only' : 'Voice Input'}
+              </button>
+            )}
             <span className="text-xs opacity-60">
               {answerText.trim() ? `${answerText.trim().split(/\s+/).length} words` : '0 words'}
             </span>
@@ -391,7 +416,7 @@ export default function RoomPage() {
         )}
 
         <div className="text-xs opacity-70" aria-live="polite">
-          {extendedResponseTime ? 'Untimed / Extended response time enabled — take your time.' : 'Standard pacing.'}
+          {(extendedResponseTime || untimedInterview) ? 'Untimed / Extended response time enabled — take your time.' : 'Standard pacing.'}
         </div>
 
         <textarea

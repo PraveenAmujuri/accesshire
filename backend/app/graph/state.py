@@ -15,4 +15,8 @@ class InterviewWorkflowState(TypedDict, total=False):
     next_question: Optional[Dict[str, Any]]
     db: Any
     job_role: Optional[str]
+    job_profile_snapshot: Optional[Dict[str, Any]]
+    experience_level: Optional[str]
+    preferred_difficulty: Optional[str]
+    accommodations: Optional[Dict[str, Any]]
     error: Optional[str]

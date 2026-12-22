@@ -97,11 +97,12 @@ export function AccessibilityProvider({ children }) {
 
   const syncToBackend = useCallback(async (nextPrefs) => {
     const token = localStorage.getItem('accesshire_token');
-    if (!token) return;
+    if (!token) return null;
     try {
-      await interviewApi.updatePreferences(toBackendPreferences(nextPrefs));
+      const saved = await interviewApi.updatePreferences(toBackendPreferences(nextPrefs));
+      return saved || null;
     } catch {
-      // Keep local preferences even if backend sync fails offline
+      return null;
     }
   }, []);
 

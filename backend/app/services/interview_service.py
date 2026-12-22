@@ -230,6 +230,65 @@ class InterviewService:
 
         target_count = max(1, min(payload.target_question_count, 10))
 
+        # Resolve optional Job Profile snapshot (Phase 18)
+        job_profile_snapshot: Dict[str, Any] = {}
+        effective_job_title = payload.job_title
+        effective_job_desc = payload.job_description
+        effective_exp_level = payload.experience_level or "fresher"
+        effective_pref_diff = payload.preferred_difficulty or "medium"
+        effective_skills: List[str] = []
+        effective_domain = "Software Engineering"
+
+        if payload.job_profile_id:
+            try:
+                from app.services.job_profile_service import JobProfileService
+                jp = await JobProfileService.get_profile(payload.job_profile_id, user_id)
+                effective_job_title = jp.job_title
+                effective_job_desc = jp.job_description or payload.job_description
+                effective_exp_level = payload.experience_level or jp.experience_level
+                effective_pref_diff = payload.preferred_difficulty or jp.preferred_difficulty
+                effective_skills = list(jp.required_skills or [])
+                effective_domain = jp.job_domain
+                job_profile_snapshot = {
+                    "job_profile_id": jp.profile_id,
+                    "job_title": jp.job_title,
+                    "job_domain": jp.job_domain,
+                    "job_description": effective_job_desc,
+                    "required_skills": effective_skills,
+                    "experience_level": effective_exp_level,
+                    "preferred_difficulty": effective_pref_diff,
+                    "rubric_version": "v1",
+                }
+            except Exception as exc:
+                logger.warning("Could not load job_profile_id=%s (%s); using manual fields.", payload.job_profile_id, exc)
+
+        # Resolve canonical accessibility preferences & strip private disability_categories
+        # Precedence: 1. Explicit session override > 2. Saved user preference > 3. Safe default
+        from app.schemas.auth import AccessibilityPreferences
+        effective_accommodations: Dict[str, Any] = AccessibilityPreferences().model_dump()
+        effective_accommodations.pop("disability_categories", None)
+
+        try:
+            from app.services.auth_service import AuthService
+            user_prof = await AuthService.get_user_profile(user_id)
+            ap_dict = user_prof.accessibility_preferences.model_dump()
+            ap_dict.pop("disability_categories", None)  # CRITICAL: never pass categories to AI/session
+            effective_accommodations.update(ap_dict)
+        except Exception:
+            pass
+
+        if payload.accessibility_overrides:
+            clean_overrides = dict(payload.accessibility_overrides)
+            clean_overrides.pop("disability_categories", None)
+            effective_accommodations.update(clean_overrides)
+
+        # Enforce at least one response method is enabled
+        if effective_accommodations.get("text_input") is False and effective_accommodations.get("voice_input") is False:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="At least one response method (text_input or voice_input) must be enabled.",
+            )
+
         # Dynamically execute Interview Planner Agent (Agent 2)
         plan = None
         try:
@@ -253,13 +312,17 @@ class InterviewService:
                         analysis_schema = None
 
             plan_res = await orchestrator.run_interview_planner(
-                job_title=payload.job_title,
-                job_description=payload.job_description,
+                job_title=effective_job_title,
+                job_description=effective_job_desc,
                 target_question_count=target_count,
                 analysis=analysis_schema,
-                simplified_language=payload.simplified_language,
-                extended_time=payload.extended_time,
-                voice_enabled=payload.voice_enabled
+                simplified_language=effective_accommodations.get("simplified_language", False),
+                extended_time=effective_accommodations.get("extended_response_time", True),
+                voice_enabled=effective_accommodations.get("voice_input", payload.voice_enabled),
+                experience_level=effective_exp_level,
+                preferred_difficulty=effective_pref_diff,
+                required_skills=effective_skills,
+                accommodations=effective_accommodations,
             )
             plan = plan_res.get("plan")
             
@@ -302,22 +365,25 @@ class InterviewService:
         initial_state = orchestrator.initialize_interview_state(
             session_id=session_id,
             user_id=user_id,
-            job_title=payload.job_title,
-            job_description=payload.job_description,
+            job_title=effective_job_title,
+            job_description=effective_job_desc,
             resume_id=payload.resume_id,
             plan=plan,
             questions=questions,
-            accessibility_settings={
-                "simplified_language": payload.simplified_language,
-                "voice_enabled": payload.voice_enabled,
-                "extended_time": payload.extended_time,
-            },
+            accessibility_settings=effective_accommodations,
             storage_mode="mongodb"
         )
+        if effective_pref_diff in ("easy", "medium", "hard"):
+            initial_state.current_difficulty = effective_pref_diff
 
         session_doc = {
             "session_id": session_id,
             "user_id": user_id,
+            "job_profile_id": payload.job_profile_id,
+            "job_profile_snapshot": job_profile_snapshot or None,
+            "experience_level": effective_exp_level,
+            "preferred_difficulty": effective_pref_diff,
+            "rubric_version": "v1",
             "job_title": initial_state.job_title,
             "job_description": initial_state.job_description,
             "resume_id": payload.resume_id,
@@ -328,11 +394,7 @@ class InterviewService:
             "current_topic_id": initial_state.current_topic_id,
             "current_topic_name": initial_state.current_topic_name,
             "current_difficulty": initial_state.current_difficulty,
-            "accessibility_settings": {
-                "simplified_language": payload.simplified_language,
-                "voice_enabled": payload.voice_enabled,
-                "extended_time": payload.extended_time,
-            },
+            "accessibility_settings": effective_accommodations,
             "questions": questions,
             "interview_state": initial_state.model_dump(),
             "created_at": now,

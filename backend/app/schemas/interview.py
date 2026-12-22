@@ -19,9 +19,12 @@ class InterviewSessionCreate(BaseModel):
     job_description: str
     resume_id: Optional[str] = None
     target_question_count: int = 3
+    experience_level: Optional[str] = None
+    preferred_difficulty: Optional[str] = None
     simplified_language: bool = False
     voice_enabled: bool = False
     extended_time: bool = True
+    accessibility_overrides: Optional[Dict[str, Any]] = None
 
 class CandidateAnswerSubmit(BaseModel):
     question_id: Optional[str] = None

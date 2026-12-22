@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 from app.schemas.analysis import CandidateJobAnalysisSchema
 from app.schemas.planner import InterviewPlanSchema
 from app.schemas.state import InterviewState, TurnEvaluation
@@ -97,6 +97,10 @@ class CentralOrchestrator:
         simplified_language: bool = False,
         extended_time: bool = True,
         voice_enabled: bool = False,
+        experience_level: Optional[str] = None,
+        preferred_difficulty: Optional[str] = None,
+        required_skills: Optional[List[str]] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Runs Agent 2 (Interview Planner Agent) with orchestrator resilience and fallbacks."""
         async def agent_task(payload):
@@ -109,6 +113,10 @@ class CentralOrchestrator:
                 simplified_language=payload.get("simplified_language", False),
                 extended_time=payload.get("extended_time", True),
                 voice_enabled=payload.get("voice_enabled", False),
+                experience_level=payload.get("experience_level"),
+                preferred_difficulty=payload.get("preferred_difficulty"),
+                required_skills=payload.get("required_skills"),
+                accommodations=payload.get("accommodations"),
             )
 
         async def fallback_task(payload):
@@ -121,6 +129,10 @@ class CentralOrchestrator:
                 simplified_language=payload.get("simplified_language", False),
                 extended_time=payload.get("extended_time", True),
                 voice_enabled=payload.get("voice_enabled", False),
+                experience_level=payload.get("experience_level"),
+                preferred_difficulty=payload.get("preferred_difficulty"),
+                required_skills=payload.get("required_skills"),
+                accommodations=payload.get("accommodations"),
             )
             return {"plan": schema, "source": "heuristic_fallback"}
 
@@ -132,6 +144,10 @@ class CentralOrchestrator:
             "simplified_language": simplified_language,
             "extended_time": extended_time,
             "voice_enabled": voice_enabled,
+            "experience_level": experience_level,
+            "preferred_difficulty": preferred_difficulty,
+            "required_skills": required_skills,
+            "accommodations": accommodations,
         }
 
         return await self.execute_task_with_resilience(
@@ -200,6 +216,7 @@ class CentralOrchestrator:
         self,
         state: InterviewState,
         plan: Optional[InterviewPlanSchema] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
     ) -> Any:
         """
         Executes the Adaptive Decision Policy Agent to select the next interview action
@@ -226,6 +243,8 @@ class CentralOrchestrator:
         decision: Any,
         db: Any = None,
         job_role: Optional[str] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
+        job_profile_snapshot: Optional[Dict[str, Any]] = None,
     ) -> Any:
         """
         Executes RAG retrieval from MongoDB Atlas `interview_questions` (excluding
@@ -299,6 +318,10 @@ class CentralOrchestrator:
         duration_seconds: Optional[int] = None,
         db: Any = None,
         job_role: Optional[str] = None,
+        job_profile_snapshot: Optional[Dict[str, Any]] = None,
+        experience_level: Optional[str] = None,
+        preferred_difficulty: Optional[str] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Execute a full adaptive interview turn via the compiled LangGraph StateGraph."""
         from app.graph import interview_workflow
@@ -311,6 +334,10 @@ class CentralOrchestrator:
             "duration_seconds": duration_seconds,
             "db": db,
             "job_role": job_role,
+            "job_profile_snapshot": job_profile_snapshot,
+            "experience_level": experience_level,
+            "preferred_difficulty": preferred_difficulty,
+            "accommodations": accommodations,
         }
         return await interview_workflow.ainvoke(initial_state)
 

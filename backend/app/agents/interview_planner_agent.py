@@ -30,6 +30,10 @@ class InterviewPlannerAgent:
         simplified_language: bool = False,
         extended_time: bool = True,
         voice_enabled: bool = False,
+        experience_level: Optional[str] = None,
+        preferred_difficulty: Optional[str] = None,
+        required_skills: Optional[List[str]] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
     ) -> InterviewPlanSchema:
         """
         Deterministic heuristic planner ensuring the interview plan is always generated
@@ -225,6 +229,10 @@ class InterviewPlannerAgent:
         simplified_language: bool = False,
         extended_time: bool = True,
         voice_enabled: bool = False,
+        experience_level: Optional[str] = None,
+        preferred_difficulty: Optional[str] = None,
+        required_skills: Optional[List[str]] = None,
+        accommodations: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Executes Agent 2 (Interview Planner Agent):
