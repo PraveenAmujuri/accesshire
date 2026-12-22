@@ -49,6 +49,7 @@ export default function Navbar() {
         <nav className="flex items-center gap-4 text-sm font-medium">
           <Link to="/dashboard" className="hover:underline focus:ring-2 focus:ring-amber-400 p-1 rounded">Dashboard</Link>
           <Link to="/setup" className="hover:underline focus:ring-2 focus:ring-amber-400 p-1 rounded">New Interview</Link>
+          <Link to="/settings" className="hover:underline focus:ring-2 focus:ring-amber-400 p-1 rounded">Accessibility</Link>
         </nav>
 
         {/* Accessibility & Account Toolbar */}

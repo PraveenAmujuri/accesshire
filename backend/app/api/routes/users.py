@@ -13,14 +13,20 @@ async def get_my_profile(current_user: dict = Depends(get_current_user)):
     """
     return await AuthService.get_user_profile(user_id=current_user["id"])
 
+@router.get("/accessibility", response_model=AccessibilityPreferences)
+async def get_accessibility_preferences(current_user: dict = Depends(get_current_user)):
+    """Retrieves the authenticated user's complete accessibility profile."""
+    profile = await AuthService.get_user_profile(user_id=current_user["id"])
+    return profile.accessibility_preferences
+
 @router.put("/preferences", response_model=AccessibilityPreferences)
+@router.put("/accessibility", response_model=AccessibilityPreferences)
 async def update_accessibility_preferences(
     prefs: AccessibilityPreferences,
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Updates the candidate's accessibility preferences
-    (e.g., high contrast, font size, simplified language, speech settings).
+    Updates the candidate's accessibility preferences and optional private categories.
     """
     return await AuthService.update_preferences(
         user_id=current_user["id"],

@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { interviewApi } from '../api/interviewApi';
-import { UserPlus, AlertCircle } from 'lucide-react';
+import {
+  DEFAULT_PREFERENCES,
+  toBackendPreferences,
+  useAccessibility,
+} from '../context/AccessibilityContext';
+import AccessibilityProfileForm from '../components/AccessibilityProfileForm';
+import { UserPlus, AlertCircle, Sliders } from 'lucide-react';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const { highContrast, updatePreferences } = useAccessibility();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showA11y, setShowA11y] = useState(false);
+  const [a11yDraft, setA11yDraft] = useState(DEFAULT_PREFERENCES);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -23,11 +32,13 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      const response = await interviewApi.register({
+      const payload = {
         name,
         email,
         password,
-      });
+        ...(showA11y ? { accessibility_preferences: toBackendPreferences(a11yDraft) } : {}),
+      };
+      const response = await interviewApi.register(payload);
 
       if (response && response.access_token) {
         localStorage.setItem('accesshire_token', response.access_token);
@@ -36,6 +47,9 @@ export default function RegisterPage() {
           email: response.email,
           name: response.name,
         }));
+        if (showA11y) {
+          updatePreferences(a11yDraft);
+        }
         navigate('/dashboard');
       } else {
         setError('Account created, but authentication token was not returned.');
@@ -48,7 +62,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl shadow-sm space-y-6">
+    <div className={`mx-auto my-12 p-8 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl shadow-sm space-y-6 ${showA11y ? 'max-w-3xl' : 'max-w-md'}`}>
       <div className="space-y-2 text-center">
         <h1 className="text-2xl font-bold">Create Account</h1>
         <p className="text-sm text-slate-500">Join AccessHire AI for accessible mock interview practice</p>
@@ -101,6 +115,24 @@ export default function RegisterPage() {
             placeholder="••••••••"
             disabled={loading}
           />
+        </div>
+
+        <div className="pt-2 border-t border-slate-200 dark:border-amber-400/30">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowA11y((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-amber-400 hover:underline"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>{showA11y ? 'Skip Accessibility Setup (Configure Later)' : 'Configure Accessibility Profile (Optional)'}</span>
+            </button>
+          </div>
+          {showA11y && (
+            <div className="mt-4">
+              <AccessibilityProfileForm value={a11yDraft} onChange={setA11yDraft} highContrast={highContrast} />
+            </div>
+          )}
         </div>
         <button
           type="submit"

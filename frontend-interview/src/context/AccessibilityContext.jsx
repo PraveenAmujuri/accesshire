@@ -28,13 +28,46 @@ const BACKEND_FONT_MAP = {
 };
 
 export const DEFAULT_PREFERENCES = {
+  disabilityCategories: [],
   highContrast: false,
   fontSize: 'text-base',
   simplifiedLanguage: false,
   voiceModeEnabled: false,
   speechRate: 1.0,
   extendedResponseTime: true,
+  stepByStepQuestions: false,
+  writtenQuestionDisplay: true,
+  liveCaptions: false,
+  voiceInput: false,
+  textInput: true,
+  textToSpeech: false,
+  repeatQuestion: true,
+  untimedInterview: false,
+  reducedVisualDistractions: false,
+  predictableStructure: false,
 };
+
+export function toBackendPreferences(p) {
+  return {
+    disability_categories: Array.isArray(p.disabilityCategories) ? p.disabilityCategories : [],
+    high_contrast: Boolean(p.highContrast),
+    font_size: BACKEND_FONT_MAP[p.fontSize] || 'medium',
+    voice_mode_enabled: Boolean(p.voiceModeEnabled),
+    speech_rate: Number(p.speechRate) || 1.0,
+    simplified_language: Boolean(p.simplifiedLanguage),
+    extended_response_time: p.extendedResponseTime !== false,
+    step_by_step_questions: Boolean(p.stepByStepQuestions),
+    written_question_display: p.writtenQuestionDisplay !== false,
+    live_captions: Boolean(p.liveCaptions),
+    voice_input: Boolean(p.voiceInput),
+    text_input: p.textInput !== false,
+    text_to_speech: Boolean(p.textToSpeech),
+    repeat_question: p.repeatQuestion !== false,
+    untimed_interview: Boolean(p.untimedInterview),
+    reduced_visual_distractions: Boolean(p.reducedVisualDistractions),
+    predictable_structure: Boolean(p.predictableStructure),
+  };
+}
 
 function loadStoredPreferences() {
   try {
@@ -66,14 +99,7 @@ export function AccessibilityProvider({ children }) {
     const token = localStorage.getItem('accesshire_token');
     if (!token) return;
     try {
-      await interviewApi.updatePreferences({
-        high_contrast: Boolean(nextPrefs.highContrast),
-        font_size: BACKEND_FONT_MAP[nextPrefs.fontSize] || 'medium',
-        voice_mode_enabled: Boolean(nextPrefs.voiceModeEnabled),
-        speech_rate: Number(nextPrefs.speechRate) || 1.0,
-        simplified_language: Boolean(nextPrefs.simplifiedLanguage),
-        extended_response_time: Boolean(nextPrefs.extendedResponseTime),
-      });
+      await interviewApi.updatePreferences(toBackendPreferences(nextPrefs));
     } catch {
       // Keep local preferences even if backend sync fails offline
     }
@@ -87,12 +113,23 @@ export function AccessibilityProvider({ children }) {
       const ap = profile?.accessibility_preferences;
       if (!ap) return;
       const restored = {
+        disabilityCategories: Array.isArray(ap.disability_categories) ? ap.disability_categories : [],
         highContrast: Boolean(ap.high_contrast),
         fontSize: FONT_CLASS_MAP[ap.font_size] || 'text-base',
         simplifiedLanguage: Boolean(ap.simplified_language),
         voiceModeEnabled: Boolean(ap.voice_mode_enabled),
         speechRate: Number(ap.speech_rate) || 1.0,
         extendedResponseTime: ap.extended_response_time !== false,
+        stepByStepQuestions: Boolean(ap.step_by_step_questions),
+        writtenQuestionDisplay: ap.written_question_display !== false,
+        liveCaptions: Boolean(ap.live_captions),
+        voiceInput: Boolean(ap.voice_input),
+        textInput: ap.text_input !== false,
+        textToSpeech: Boolean(ap.text_to_speech),
+        repeatQuestion: ap.repeat_question !== false,
+        untimedInterview: Boolean(ap.untimed_interview),
+        reducedVisualDistractions: Boolean(ap.reduced_visual_distractions),
+        predictableStructure: Boolean(ap.predictable_structure),
       };
       setPrefs(restored);
       persistLocal(restored);

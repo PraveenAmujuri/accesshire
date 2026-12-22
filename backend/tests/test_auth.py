@@ -154,3 +154,165 @@ def test_user_profile_and_preferences_lifecycle(client):
     assert me_res2.status_code == 200
     assert me_res2.json()["accessibility_preferences"]["font_size"] == "large"
     assert me_res2.json()["accessibility_preferences"]["speech_rate"] == 0.85
+
+
+# --- Phase 16: Personalized Accessibility Profiles Tests ---
+
+def test_register_without_accessibility_preferences(client):
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "No Prefs User",
+            "email": "noprefs@example.com",
+            "password": "password123",
+        },
+    )
+    assert res.status_code == 201
+    token = res.json()["access_token"]
+    me_res = client.get("/api/users/me", headers={"Authorization": f"Bearer {token}"})
+    assert me_res.status_code == 200
+    ap = me_res.json()["accessibility_preferences"]
+    assert ap["disability_categories"] == []
+    assert ap["text_input"] is True
+    assert ap["written_question_display"] is True
+    assert ap["untimed_interview"] is False
+
+
+@pytest.mark.parametrize(
+    "category",
+    ["autism", "intellectual_disability", "deaf_hard_of_hearing", "speech_disability"],
+)
+def test_register_with_each_category(client, category):
+    email = f"cat_{category}@example.com"
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": f"User {category}",
+            "email": email,
+            "password": "password123",
+            "accessibility_preferences": {
+                "disability_categories": [category],
+            },
+        },
+    )
+    assert res.status_code == 201
+    token = res.json()["access_token"]
+    acc_res = client.get("/api/users/accessibility", headers={"Authorization": f"Bearer {token}"})
+    assert acc_res.status_code == 200
+    assert acc_res.json()["disability_categories"] == [category]
+
+
+def test_register_multiple_categories_and_persistence_across_login(client):
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Multi Cat",
+            "email": "multicat@example.com",
+            "password": "password123",
+            "accessibility_preferences": {
+                "disability_categories": ["autism", "deaf_hard_of_hearing", "autism"],
+                "live_captions": True,
+                "predictable_structure": True,
+                "untimed_interview": True,
+            },
+        },
+    )
+    assert res.status_code == 201
+
+    login_res = client.post(
+        "/api/auth/login",
+        json={"email": "multicat@example.com", "password": "password123"},
+    )
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
+
+    acc_res = client.get("/api/users/accessibility", headers={"Authorization": f"Bearer {token}"})
+    assert acc_res.status_code == 200
+    data = acc_res.json()
+    assert data["disability_categories"] == ["autism", "deaf_hard_of_hearing"]
+    assert data["live_captions"] is True
+    assert data["predictable_structure"] is True
+    assert data["untimed_interview"] is True
+
+
+def test_invalid_category_rejected(client):
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Bad Cat",
+            "email": "badcat@example.com",
+            "password": "password123",
+            "accessibility_preferences": {
+                "disability_categories": ["unknown_category"],
+            },
+        },
+    )
+    assert res.status_code == 422
+
+
+def test_recommended_accommodations_helper():
+    from app.schemas.auth import compute_recommended_accommodations
+
+    rec = compute_recommended_accommodations(["deaf_hard_of_hearing", "speech_disability"])
+    assert rec["live_captions"] is True
+    assert rec["text_input"] is True
+    assert rec["voice_input"] is False
+    assert rec["extended_response_time"] is True
+
+
+def test_update_custom_accommodations_and_legacy_six_field_compat(client):
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Compat User",
+            "email": "compat@example.com",
+            "password": "password123",
+        },
+    )
+    token = res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Legacy 6-field payload to /api/users/preferences
+    legacy_res = client.put(
+        "/api/users/preferences",
+        headers=headers,
+        json={
+            "high_contrast": True,
+            "font_size": "large",
+            "voice_mode_enabled": False,
+            "speech_rate": 1.2,
+            "simplified_language": True,
+            "extended_response_time": True,
+        },
+    )
+    assert legacy_res.status_code == 200
+    assert legacy_res.json()["high_contrast"] is True
+    assert legacy_res.json()["font_size"] == "large"
+
+    # Extended payload to /api/users/accessibility
+    ext_res = client.put(
+        "/api/users/accessibility",
+        headers=headers,
+        json={
+            "disability_categories": ["intellectual_disability"],
+            "simplified_language": True,
+            "step_by_step_questions": True,
+            "reduced_visual_distractions": True,
+            "untimed_interview": True,
+            "high_contrast": False,
+            "font_size": "xlarge",
+        },
+    )
+    assert ext_res.status_code == 200
+    ext_data = ext_res.json()
+    assert ext_data["disability_categories"] == ["intellectual_disability"]
+    assert ext_data["step_by_step_questions"] is True
+    assert ext_data["untimed_interview"] is True
+    assert ext_data["font_size"] == "xlarge"
+
+
+def test_accessibility_requires_authentication(client):
+    res = client.get("/api/users/accessibility")
+    assert res.status_code in (401, 403)
+    res_put = client.put("/api/users/accessibility", json={"high_contrast": True})
+    assert res_put.status_code in (401, 403)
