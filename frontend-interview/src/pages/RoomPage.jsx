@@ -4,11 +4,14 @@ import { Send, RotateCcw, Volume2, HelpCircle, CheckCircle, AlertCircle, Loader2
 import { interviewApi } from '../api/interviewApi';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { createSpeechRecognizer, createSpeechSynthesizer } from '../utils/speech';
+import AIAvatar from '../components/AIAvatar';
+import WebcamPreview from '../components/WebcamPreview';
+import LiveCaptions from '../components/LiveCaptions';
 
 export default function RoomPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { simplifiedLanguage, voiceModeEnabled, speechRate, extendedResponseTime, untimedInterview } = useAccessibility();
+  const { highContrast, simplifiedLanguage, voiceModeEnabled, speechRate, extendedResponseTime, untimedInterview, liveCaptions } = useAccessibility();
 
   const [session, setSession] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(null);
@@ -157,6 +160,22 @@ export default function RoomPage() {
     }
   };
 
+  const eff = session?.accessibility_settings || {};
+  const autoTTS = Boolean(eff.text_to_speech);
+  const displayQuestion = simplifiedView && currentQuestion?.simplified_question_text
+    ? currentQuestion.simplified_question_text
+    : currentQuestion?.question_text;
+
+  useEffect(() => {
+    ttsRef.current?.stop();
+    if (autoTTS && displayQuestion) {
+      ttsRef.current?.speak(displayQuestion, speechRate);
+    }
+    return () => {
+      ttsRef.current?.stop();
+    };
+  }, [currentQuestion?.question_id, autoTTS, displayQuestion, speechRate]);
+
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
@@ -196,21 +215,28 @@ export default function RoomPage() {
   const totalTurns = currentQuestion?.total_turns || 3;
   const isLastQuestion = currentQuestion?.is_last_question || false;
 
-  const eff = session?.accessibility_settings || {};
   const isUntimed = eff.untimed_interview !== undefined ? Boolean(eff.untimed_interview) : Boolean(untimedInterview);
   const isExtended = eff.extended_response_time !== undefined ? Boolean(eff.extended_response_time) : Boolean(extendedResponseTime);
   const showWrittenQuestion = eff.written_question_display !== false;
   const allowVoice = eff.voice_input !== undefined ? Boolean(eff.voice_input) : Boolean(voiceModeEnabled);
   const allowText = eff.text_input !== false;
   const allowRepeat = eff.repeat_question !== false;
+  const showLiveCaptions = eff.live_captions !== undefined ? Boolean(eff.live_captions) : Boolean(liveCaptions);
   const reducedDistractions = Boolean(eff.reduced_visual_distractions);
 
-  const displayQuestion = simplifiedView && currentQuestion?.simplified_question_text
-    ? currentQuestion.simplified_question_text
-    : currentQuestion?.question_text;
+  const avatarState =
+    session?.status === 'completed'
+      ? 'completed'
+      : submitting
+      ? 'processing'
+      : ttsStatus === 'speaking'
+      ? 'speaking'
+      : sttStatus === 'recording'
+      ? 'listening'
+      : 'idle';
 
   return (
-    <div className={`max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 ${reducedDistractions ? 'motion-reduce' : ''}`}>
+    <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5 ${reducedDistractions ? 'motion-reduce' : ''}`}>
       {/* Top status bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-4 border-slate-200 dark:border-amber-400/30 gap-2">
         <div>
@@ -244,7 +270,26 @@ export default function RoomPage() {
         </div>
       )}
 
-      {/* Question Card */}
+      {/* Video-Call Stage: Large Candidate Camera with Top-Right Inset AI Avatar (Left) & Question Panel (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 space-y-4">
+          <WebcamPreview
+            highContrast={highContrast}
+            large={true}
+            overlay={
+              <AIAvatar
+                state={avatarState}
+                highContrast={highContrast}
+                reducedMotion={reducedDistractions}
+                compact={true}
+              />
+            }
+          />
+          <div className="sm:hidden">
+            <AIAvatar state={avatarState} highContrast={highContrast} reducedMotion={reducedDistractions} compact={true} />
+          </div>
+        </div>
+        <div className="lg:col-span-5 space-y-4">
       <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-amber-400/40 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex items-start justify-between gap-4">
           {showWrittenQuestion ? (
@@ -257,8 +302,13 @@ export default function RoomPage() {
             </p>
           )}
           <button
-            title="Spoken audio read-aloud will be enabled in Phase 14"
-            onClick={() => alert("Spoken question read-aloud via Web Speech API will be activated in Phase 14.")}
+            title="Repeat / Listen to Question"
+            onClick={() => {
+              if (allowRepeat && displayQuestion) {
+                ttsRef.current?.stop();
+                ttsRef.current?.speak(displayQuestion, speechRate);
+              }
+            }}
             className="p-2.5 rounded-xl border border-slate-200 dark:border-amber-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors flex-shrink-0"
           >
             <Volume2 className="w-5 h-5 text-indigo-600 dark:text-amber-400" />
@@ -338,6 +388,17 @@ export default function RoomPage() {
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Clear Answer Draft</span>
           </button>
+        </div>
+      </div>
+
+      {/* Live Captions */}
+      <LiveCaptions
+        text={displayQuestion || ''}
+        isSpeaking={ttsStatus === 'speaking'}
+        speechRate={speechRate}
+        enabled={showLiveCaptions}
+        highContrast={highContrast}
+      />
         </div>
       </div>
 
