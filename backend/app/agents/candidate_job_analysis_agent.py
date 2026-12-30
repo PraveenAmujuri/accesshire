@@ -6,7 +6,8 @@ from app.core.config import settings
 from app.schemas.analysis import (
     CandidateJobAnalysisSchema,
     JobCriteria,
-    SkillMatchAnalysis
+    SkillMatchAnalysis,
+    ResumeValidationResult,
 )
 
 logger = logging.getLogger("accesshire.agents.candidate_job_analysis")
@@ -170,6 +171,99 @@ class CandidateJobAnalysisAgent:
         )
 
     @classmethod
+    def classify_resume_document(cls, document_text: str) -> ResumeValidationResult:
+        """
+        Uses the existing Gemini integration to semantically classify whether an
+        uploaded document is genuinely a candidate's resume/CV BEFORE Agent 1
+        runs candidate-profile extraction.
+        """
+        import os
+        from fastapi import HTTPException, status
+
+        if not document_text or len(document_text.strip()) < 20:
+            return ResumeValidationResult(
+                is_resume=False,
+                document_type="empty_or_unreadable",
+                confidence=0.99,
+                reason="The uploaded document contains insufficient readable text to be a resume or CV.",
+                validation_status="rejected",
+            )
+
+        api_key = settings.LLM_API_KEY
+        if not api_key:
+            api_key = os.environ.get("GEMINI_API_KEY", "")
+
+        if not api_key or api_key == "your-llm-api-key-here":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Resume validation service is currently unavailable. Please try again shortly.",
+            )
+
+        try:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=api_key)
+            prompt = f"""You are a strict document classifier for AccessHire AI.
+Determine whether the following document is genuinely an INDIVIDUAL candidate's resume or CV.
+
+Evaluate the document's PRIMARY OVERALL PURPOSE and structure—NOT isolated keywords such as Python, machine learning, education, projects, skills, or student names.
+
+Critical distinctions:
+- ACCEPT (is_resume=true, is_individual_candidate_profile=true): An individual's resume or CV (including students, fresh graduates, entry-level candidates, experienced professionals, career changers, and candidates with employment gaps) whose primary purpose is to present that ONE person's qualifications, education, skills, experience, and achievements for employment or professional opportunities. A student CV that lists academic projects IS a valid resume.
+- REJECT (is_resume=false, is_individual_candidate_profile=false): Any standalone project report, group academic project submission (e.g., batch numbers, multiple student names, project guide, abstract, methodology, system architecture, ML/IoT implementation details), research paper, thesis, assignment, technical documentation, certificate, hall ticket, or article—even if it contains technical skills, programming languages, education terms, or contributor names.
+
+Document Text:
+\"\"\"
+{document_text[:5000]}
+\"\"\"
+
+Return structured JSON with:
+- is_resume (boolean)
+- document_type (string: resume, cv, group_project_submission, project_report, research_paper, technical_documentation, certificate, assignment, other)
+- primary_purpose (string describing the main purpose of the document)
+- is_individual_candidate_profile (boolean)
+- confidence (float between 0.0 and 1.0)
+- reason (brief semantic justification)
+"""
+            response = client.models.generate_content(
+                model=settings.LLM_MODEL or "gemini-1.5-flash",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=ResumeValidationResult,
+                    temperature=0.0,
+                ),
+            )
+
+            if not response.text:
+                raise ValueError("Empty classification response from Gemini.")
+
+            parsed = json.loads(response.text)
+            result = ResumeValidationResult(**parsed)
+
+            if result.is_resume and result.is_individual_candidate_profile and result.confidence >= 0.75:
+                result.validation_status = "accepted"
+            elif result.is_resume and not result.is_individual_candidate_profile:
+                # Conflicting signals: never accept a document that is not an individual candidate profile
+                result.is_resume = False
+                result.validation_status = "rejected"
+            elif (not result.is_resume) and result.confidence >= 0.70:
+                result.validation_status = "rejected"
+            else:
+                result.validation_status = "uncertain"
+
+            return result
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("CandidateJobAnalysisAgent: Resume classification failed (%s).", type(exc).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Resume validation service is temporarily unavailable. Please retry.",
+            )
+
+    @classmethod
     async def analyze(
         cls,
         resume_text: str,
@@ -197,6 +291,19 @@ class CandidateJobAnalysisAgent:
             }
 
         try:
+            from fastapi import HTTPException, status
+            validation = cls.classify_resume_document(resume_text)
+            if validation.validation_status == "rejected":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="The uploaded document does not appear to be a resume or CV. Please upload your valid resume/CV to continue.",
+                )
+            if validation.validation_status == "uncertain":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="The uploaded document could not be reliably identified as a resume or CV. Please upload another document or retry.",
+                )
+
             from google import genai
             from google.genai import types
 
@@ -244,6 +351,8 @@ Instructions:
             else:
                 raise ValueError("Empty response received from LLM.")
 
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.warning(
                 "CandidateJobAnalysisAgent: LLM execution failed (%s); engaging heuristic fallback.", exc

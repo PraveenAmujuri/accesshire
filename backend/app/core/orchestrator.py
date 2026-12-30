@@ -40,6 +40,9 @@ class CentralOrchestrator:
                 self.logger.info("CentralOrchestrator: Task '%s' completed successfully.", task_name)
                 return result
             except Exception as exc:
+                from fastapi import HTTPException
+                if isinstance(exc, HTTPException):
+                    raise
                 self.logger.error(
                     "CentralOrchestrator: Error executing '%s' (Attempt %d/%d): %s",
                     task_name, attempts, max_retries + 1, exc

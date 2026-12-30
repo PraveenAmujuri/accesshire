@@ -33,6 +33,16 @@ class CandidateJobAnalysisResponse(BaseModel):
     analysis: CandidateJobAnalysisSchema
     source: str = "llm"  # 'llm' or 'heuristic_fallback'
 
+class ResumeValidationResult(BaseModel):
+    is_resume: bool = Field(description="True only if the document is genuinely an individual candidate's resume or CV")
+    document_type: str = Field(description="Semantic document type, e.g., resume, cv, group_project_submission, project_report, research_paper, technical_report, certificate, other")
+    primary_purpose: str = Field(default="", description="Primary purpose of the document, e.g., presenting an individual candidate profile vs describing a project or research work")
+    is_individual_candidate_profile: bool = Field(default=False, description="True only if the document primarily presents ONE individual's qualifications, skills, education, and experience")
+    confidence: float = Field(ge=0.0, le=1.0, description="Confidence score between 0.0 and 1.0")
+    reason: str = Field(description="Brief semantic justification based on overall document purpose and structure")
+    validation_status: str = Field(default="rejected", description="accepted, rejected, or uncertain")
+
+
 class ResumeUploadResponse(BaseModel):
     resume_id: str
     filename: str

@@ -67,6 +67,8 @@ export default function SetupPage() {
   // Agent 1: Candidate & Job Analysis state
   const [analyzingProfile, setAnalyzingProfile] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [resumeValidationStatus, setResumeValidationStatus] = useState('idle');
+  const [resumeValidationMessage, setResumeValidationMessage] = useState('');
 
   // Agent 2: Interview Planner state
   const [planningBlueprint, setPlanningBlueprint] = useState(false);
@@ -96,14 +98,20 @@ export default function SetupPage() {
     setUploadingResume(true);
     setErrorMessage('');
     setAnalysisResult(null);
+    setInterviewPlan(null);
+    setResumeValidationStatus('uploading');
+    setResumeValidationMessage('');
 
     try {
       const res = await interviewApi.uploadResume(file);
       setUploadedResume(res);
+      setResumeValidationStatus('uploaded_pending_validation');
     } catch (err) {
       setErrorMessage(err.message || 'Failed to upload and parse resume file.');
       setResumeFile(null);
       setUploadedResume(null);
+      setResumeValidationStatus('validation_error');
+      setResumeValidationMessage(err.message || 'Failed to upload and parse resume file.');
     } finally {
       setUploadingResume(false);
     }
@@ -114,6 +122,9 @@ export default function SetupPage() {
     setUploadedResume(null);
     setAnalysisResult(null);
     setInterviewPlan(null);
+    setResumeValidationStatus('idle');
+    setResumeValidationMessage('');
+    setErrorMessage('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -128,6 +139,10 @@ export default function SetupPage() {
 
     setAnalyzingProfile(true);
     setErrorMessage('');
+    setAnalysisResult(null);
+    setInterviewPlan(null);
+    setResumeValidationStatus('validating');
+    setResumeValidationMessage('');
 
     try {
       const res = await interviewApi.analyzeCandidateJob({
@@ -138,9 +153,17 @@ export default function SetupPage() {
 
       if (res && res.analysis) {
         setAnalysisResult(res.analysis);
+        setResumeValidationStatus('accepted');
+        setResumeValidationMessage('Resume verified – ready for analysis.');
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Candidate & Job Analysis failed.');
+      const msg = err.message || 'The uploaded document does not appear to be a resume or CV. Please upload a valid resume/CV to continue.';
+      setAnalysisResult(null);
+      setInterviewPlan(null);
+      const isUnavailable = msg.toLowerCase().includes('unavailable') || msg.toLowerCase().includes('retry');
+      setResumeValidationStatus(isUnavailable ? 'validation_error' : 'rejected');
+      setResumeValidationMessage(msg);
+      setErrorMessage(msg);
     } finally {
       setAnalyzingProfile(false);
     }
@@ -148,6 +171,10 @@ export default function SetupPage() {
 
   // Run Agent 2: Interview Planner Agent
   const handleGeneratePlan = async () => {
+    if (resumeValidationStatus === 'rejected' || resumeValidationStatus === 'validation_error') {
+      setErrorMessage(resumeValidationMessage || 'Please upload a valid resume/CV before generating an interview blueprint.');
+      return;
+    }
     if (!jobTitle.trim() || !jobDescription.trim()) {
       setErrorMessage('Please provide both job title and description before building blueprint.');
       return;
@@ -403,6 +430,29 @@ export default function SetupPage() {
                 <span className="text-xs opacity-60">Optional preview before starting</span>
               </div>
 
+              {resumeValidationStatus === 'accepted' && resumeValidationMessage && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{resumeValidationMessage}</span>
+                </div>
+              )}
+
+              {(resumeValidationStatus === 'rejected' || resumeValidationStatus === 'validation_error') && resumeValidationMessage && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{resumeValidationMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveResume}
+                    className="shrink-0 px-2.5 py-1 rounded-lg border border-rose-300 dark:border-rose-700 font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/40"
+                  >
+                    Remove File
+                  </button>
+                </div>
+              )}
+
               {/* Agent 1 Analysis Results Card */}
               {analysisResult && (
                 <div className="p-5 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-gradient-to-br from-indigo-50/40 to-white dark:from-zinc-900 dark:to-black space-y-4 text-xs">
@@ -488,7 +538,7 @@ export default function SetupPage() {
                     <button
                       type="button"
                       onClick={handleGeneratePlan}
-                      disabled={planningBlueprint}
+                      disabled={planningBlueprint || resumeValidationStatus === 'rejected' || resumeValidationStatus === 'validation_error'}
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
                     >
                       {planningBlueprint ? (

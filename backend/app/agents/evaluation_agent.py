@@ -86,30 +86,57 @@ class AnswerEvaluationAgent:
                 evaluation_source="heuristic_fallback",
             )
 
-        # Relevance: overlap with question keywords
+        novel_tokens = answer_tokens - question_tokens
         q_overlap = len(answer_tokens & question_tokens) / max(len(question_tokens), 1)
-        relevance_score = min(100.0, max(25.0, 35.0 + q_overlap * 65.0))
+        novel_ratio = len(novel_tokens) / max(len(answer_tokens), 1)
 
-        # Technical correctness: overlap with reference context (or question if no reference)
-        ref_pool = reference_tokens if reference_tokens else question_tokens
-        ref_overlap = len(answer_tokens & ref_pool) / max(min(len(ref_pool), 12), 1)
-        technical_correctness_score = min(100.0, max(25.0, 30.0 + ref_overlap * 70.0))
+        # Detect answers that merely repeat or echo the question without technical explanation
+        if (q_overlap >= 0.45 and (len(novel_tokens) <= 3 or novel_ratio < 0.45)) or len(novel_tokens) == 0:
+            return AnswerEvaluationSchema(
+                technical_correctness_score=10.0,
+                relevance_score=20.0,
+                depth_score=10.0,
+                conceptual_understanding_score=10.0,
+                overall_score=13.0,
+                actionable_feedback=[
+                    "Your response appears to repeat the question rather than answering it. Please explain the concepts, mechanisms, or examples in your own words."
+                ],
+                strengths=[],
+                improvement_areas=[
+                    f"Provide a substantive explanation addressing {topic_name} instead of repeating the prompt."
+                ],
+                rubric_summary=rubric or DEFAULT_EVALUATION_RUBRIC,
+                evaluation_source="heuristic_fallback",
+            )
 
-        # Depth: substantive technical token count & explanation length (not penalized for disfluencies)
-        depth_target = 35 if difficulty == "easy" else (55 if difficulty == "medium" else 75)
+        # Relevance: combine question-topic alignment with actual novel content
+        relevance_score = min(100.0, max(15.0, 25.0 + q_overlap * 35.0 + min(40.0, len(novel_tokens) * 3.0)))
+
+        # Technical correctness: score against reference_tokens if provided; never award points for merely echoing the question
+        if reference_tokens:
+            ref_overlap = len(novel_tokens & reference_tokens) / max(min(len(reference_tokens), 12), 1)
+            full_ref_overlap = len(answer_tokens & reference_tokens) / max(min(len(reference_tokens), 12), 1)
+            technical_correctness_score = min(100.0, max(15.0, 20.0 + (ref_overlap * 0.7 + full_ref_overlap * 0.3) * 80.0))
+        else:
+            # No reference context: rely on novel technical substance, not question echo
+            technical_correctness_score = min(100.0, max(15.0, 20.0 + min(65.0, len(novel_tokens) * 4.5)))
+
+        # Depth: substantive explanation length (question-echoes already handled above)
+        depth_target = 30 if difficulty == "easy" else (45 if difficulty == "medium" else 65)
         depth_ratio = min(1.0, word_count / depth_target)
-        depth_score = min(100.0, max(20.0, 20.0 + depth_ratio * 80.0))
+        depth_score = min(100.0, max(15.0, 20.0 + depth_ratio * 80.0))
 
-        # Conceptual understanding: presence of causal/architectural reasoning terms
+        # Conceptual understanding: presence of causal/architectural reasoning terms in novel content
         reasoning_terms = {
             "because", "therefore", "tradeoff", "trade-off", "complexity", "latency",
             "throughput", "memory", "scale", "consistent", "consistency", "index",
             "cache", "async", "concurrent", "design", "example", "architecture",
+            "event", "loop", "coroutine", "non-blocking", "thread", "process",
         }
-        reasoning_hits = len(answer_tokens & reasoning_terms)
+        reasoning_hits = len(novel_tokens & reasoning_terms)
         conceptual_understanding_score = min(
             100.0,
-            max(25.0, (technical_correctness_score * 0.6) + min(40.0, reasoning_hits * 10.0)),
+            max(15.0, (technical_correctness_score * 0.6) + min(40.0, reasoning_hits * 10.0)),
         )
 
         overall_score = round(
